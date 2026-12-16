@@ -56,7 +56,7 @@ function draw(){
   const now=Date.now();
   const list=jobs.filter(F[tab]).map(j=>{
     const exp=j.cash_code_expires_at&&new Date(j.cash_code_expires_at)<now;
-    return `<div class=card><div class=row><b>#${j.queue_no} ${esc(j.documents?j.documents.name:'')}</b><span class=tag>${j.payment_status==='paid'?j.status:j.payment_status}</span></div>
+    return `<div class=card><div class=row><b>#${j.queue_no} ${esc(j.documents?j.documents.name:'')}</b><span class=tag>${j.status==='cancelled'?'cancelled':j.payment_status==='paid'?j.status:j.payment_status}</span></div>
     <div class=mut>${j.copies} copies · ${j.pages} page(s) · ₹${j.amount} · ${new Date(j.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</div>
     ${j.payment_status==='cash_requested'||(j.payment_status==='cash_approved'&&exp)?`<button data-a=ap data-id="${j.id}">💵 Cash received – ${exp?'new code':'get code'}</button>`:''}
     ${j.payment_status==='cash_approved'&&j.cash_code&&!exp?`<div class=code>${j.cash_code}</div><div class=mut style="text-align:center">Show this to the customer · valid 10 min</div>`:''}

@@ -83,14 +83,14 @@ async function home(){
   let last='',h='';
   S.docs.forEach((r,i)=>{
     if(r.upload_date!==last){last=r.upload_date;h+=`<div class=mut style="margin-top:10px">📁 ${esc(last)}</div>`}
-    h+=`<div class="card row"><div><b>${esc(r.name)}</b><div class=mut>${r.pages} page(s)</div></div><button class="sm" data-i="${i}">Print</button></div>`});
+    h+=`<div class="card row"><div><b>${esc(r.name)}</b><div class=mut>${r.pages} page(s)</div></div><div style="display:flex;gap:6px"><button class="sm" data-i="${i}">Print</button><button class="sm sec" data-d="${i}">🗑</button></div></div>`});
   $('#docs').innerHTML=h||'No files yet.';
-  document.querySelectorAll('#docs button').forEach(b=>b.onclick=()=>{const r=S.docs[b.dataset.i];
+  document.querySelectorAll('#docs button[data-i]').forEach(b=>b.onclick=()=>{const r=S.docs[b.dataset.i];
     S={row:r,name:r.name,pages:r.pages,copies:1};verify()});
-  const{data:j}=await sb.from('print_jobs').select('*,documents(name)').order('created_at',{ascending:false}).limit(10);
+  document.querySelectorAll('#docs button[data-d]').forEach(b=>b.onclick=()=>delDoc(b.dataset.d));
+  const{data:j}=await sb.from('print_jobs').select('*,documents(name)').eq('user_hidden',false).order('created_at',{ascending:false}).limit(10);
   $('#jobs').innerHTML=(j||[]).map(x=>`<div class="card row" data-j="${x.id}" style="cursor:pointer"><div><b>${esc(x.documents?x.documents.name:'')}</b>
-    <div class=mut>${x.copies} copies · ₹${x.amount}</div></div><span class=tag>${x.payment_status==='paid'?x.status:x.payment_status}</span></div>`).join('')||'No jobs yet.';
-  document.querySelectorAll('#jobs [data-j]').forEach(c=>c.onclick=()=>jobView(c.dataset.j));
+    <div class=mut>${x.copies} copies · ₹${x.amount}</div></div><span class=tag>${x.status==='cancelled'?'cancelled':x.payment_status==='paid'?x.status:x.payment_status}</span></div>`).join('')||'No jobs yet.';
   document.querySelectorAll('#jobs [data-j]').forEach(c=>c.onclick=()=>jobView(c.dataset.j));
 }
 async function pick(file){
@@ -143,21 +143,34 @@ async function send(){
   <div class=amt>₹${j.data.amount}</div></div><button id=pay>Choose payment</button><button class=sec id=h>Back to home</button>`);
   $('#h').onclick=home;$('#pay').onclick=()=>jobView(j.data.id);
 }
+async function delDoc(i){
+  const r=S.docs[i];
+  if(!confirm('Delete '+r.name+'? The file is removed permanently.'))return;
+  const{data,error}=await sb.rpc('delete_document',{p_doc:r.id});
+  if(error)return alert(error.message);
+  await sb.storage.from('documents').remove([data]);
+  home();
+}
 async function jobView(id){
   const{data:j,error}=await sb.from('print_jobs').select('*,documents(name)').eq('id',id).single();
   if(error)return alert(error.message);
-  const ps=j.payment_status;let body='';
-  if(ps==='unpaid')body=`<button disabled style="opacity:.5">💳 Pay online (coming soon)</button><button id=ca>💵 Pay by cash</button>`;
+  const ps=j.payment_status,st=j.status;let body='',extra='';
+  if(st==='cancelled')body=`<div class=card>🚫 This job was cancelled.</div>`;
+  else if(['queued','printing','done','failed'].includes(st))body=`<div class=card>Status: <b>${st}</b></div>`;
+  else if(ps==='unpaid')body=`<button disabled style="opacity:.5">💳 Pay online (coming soon)</button><button id=ca>💵 Pay by cash</button>`;
   else if(ps==='cash_requested')body=`<div class=card>⏳ Waiting for the shop to confirm your cash payment…</div>`;
   else if(ps==='cash_approved')body=`<div class=card>Shop confirmed your cash. Enter the 6-digit code they show you.</div><input id=cd inputmode=numeric maxlength=6 placeholder="6-digit code"><button id=cf>Confirm code</button>`;
-  else if(j.status==='created')body=`<div class=card>✅ Payment confirmed</div><button id=pr>🖨️ Print now</button>`;
-  else body=`<div class=card>Status: <b>${j.status}</b></div>`;
-  view(`<h1>Print job</h1><div class=card><b>${esc(j.documents?j.documents.name:'')}</b><div class=mut>${j.copies} copies · ${j.pages} page(s)</div><div class=amt>₹${j.amount}</div></div>${body}<div class=err id=er></div><button class=sec id=h>Back</button>`);
+  else body=`<div class=card>✅ Payment confirmed</div><button id=pr>🖨️ Print now</button><div class=mut>Paid jobs can't be cancelled here. Ask the shop.</div>`;
+  if(st==='created'&&['unpaid','cash_requested','cash_approved'].includes(ps))extra=`<button class=sec id=cx>Cancel this job</button>`;
+  if(['done','failed','cancelled'].includes(st))extra=`<button class=sec id=rm>Remove from my list</button>`;
+  view(`<h1>Print job</h1><div class=card><b>${esc(j.documents?j.documents.name:'')}</b><div class=mut>${j.copies} copies · ${j.pages} page(s)</div><div class=amt>₹${j.amount}</div></div>${body}${extra}<div class=err id=er></div><button class=sec id=h>Back</button>`);
   const run=async p=>{const{error}=await p;error?$('#er').textContent=error.message:jobView(id)};
   $('#h').onclick=home;
   if($('#ca'))$('#ca').onclick=()=>run(sb.rpc('request_cash',{p_job:id}));
   if($('#cf'))$('#cf').onclick=()=>run(sb.rpc('redeem_cash_code',{p_job:id,p_code:$('#cd').value.trim()}));
   if($('#pr'))$('#pr').onclick=()=>run(sb.rpc('start_print',{p_job:id}));
+  if($('#cx'))$('#cx').onclick=()=>{if(confirm('Cancel this print job?'))run(sb.rpc('cancel_job',{p_job:id}))};
+  if($('#rm'))$('#rm').onclick=async()=>{const{error}=await sb.rpc('hide_job',{p_job:id});error?$('#er').textContent=error.message:home()};
   if(ps==='cash_requested'||['queued','printing'].includes(j.status))window.tm=setInterval(()=>jobView(id),4000);
 }
 init();
