@@ -1,0 +1,16 @@
+{
+  "id": "merchant.html",
+  "name": "PrintEasy Shop",
+  "short_name": "Shop",
+  "description": "PrintEasy merchant dashboard",
+  "start_url": "merchant.html",
+  "scope": "merchant.html",
+  "display": "standalone",
+  "background_color": "#111418",
+  "theme_color": "#14274e",
+  "icons": [
+    { "src": "merchant-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "merchant-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "merchant-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -3,7 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PrintEasy Merchant</title>
+<title>PrintEasy Shop</title>
+<meta name="theme-color" content="#14274e">
+<link rel="manifest" href="manifest-merchant.json">
+<link rel="apple-touch-icon" href="merchant-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shop">
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--tx:#14181f;--mut:#6b7280;--pri:#0b57d0;--bd:#e2e5ea}
 @media(prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b2027;--tx:#eceff4;--mut:#9aa4b2;--pri:#6ea8fe;--bd:#2b323c}}
@@ -26,11 +32,17 @@ button.sec{background:transparent;color:var(--pri);border:1px solid var(--bd)}
 const $=s=>document.querySelector(s),app=$('#app'),view=h=>app.innerHTML=h;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let sb,user,shop,tab='cash',jobs=[];
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.dip=e;const b=$('#ins');if(b)b.style.display='block'});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 function init(){
   const u=localStorage.getItem('sbUrl'),k=localStorage.getItem('sbKey');
-  if(!u||!k)return view('<h1>Setup needed</h1><p class=mut>Open the customer app once on this browser and save your Supabase URL and key, then reload this page.</p>');
+  if(!u||!k)return setup();
   sb=supabase.createClient(u,k);
   sb.auth.getSession().then(({data})=>{user=data.session&&data.session.user;user?start():login()});
+}
+function setup(){
+  view(`<h1>Setup</h1><p class=mut>Supabase → Project Settings → API. Use the Project URL and the publishable / anon key.</p><input id=u placeholder="Project URL"><input id=k placeholder="Publishable / anon key"><button id=s>Save</button>`);
+  $('#s').onclick=()=>{const u=$('#u').value.trim(),k=$('#k').value.trim();if(!u||!k)return;localStorage.setItem('sbUrl',u);localStorage.setItem('sbKey',k);init()};
 }
 function login(msg=''){
   view(`<h1>🏪 Merchant login</h1><input id=e type=email placeholder="Email"><input id=p type=password placeholder="Password"><div class=err>${esc(msg)}</div><button id=l>Log in</button>`);
@@ -61,8 +73,10 @@ function draw(){
     ${j.payment_status==='cash_requested'||(j.payment_status==='cash_approved'&&exp)?`<button data-a=ap data-id="${j.id}">💵 Cash received – ${exp?'new code':'get code'}</button>`:''}
     ${j.payment_status==='cash_approved'&&j.cash_code&&!exp?`<div class=code>${j.cash_code}</div><div class=mut style="text-align:center">Show this to the customer · valid 10 min</div>`:''}
     <button class=sec data-a=vw data-id="${j.id}">View file</button></div>`}).join('');
-  view(`<div class=row><h1>🏪 ${esc(shop.shop_name)}</h1><span class=mut>live</span></div><div class=tabs>${tabs}</div>${list||'<p class=mut>Nothing here.</p>'}<button class=sec id=o>Log out</button>`);
+  view(`<div class=row><h1>🏪 ${esc(shop.shop_name)}</h1><span class=mut>live</span></div><div class=tabs>${tabs}</div>${list||'<p class=mut>Nothing here.</p>'}<button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
   $('#o').onclick=out;
+  if(window.dip)$('#ins').style.display='block';
+  $('#ins').onclick=()=>{const e=window.dip;window.dip=null;$('#ins').style.display='none';if(e)e.prompt()};
   document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;draw()});
   document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>act(b.dataset.a,b.dataset.id));
 }
