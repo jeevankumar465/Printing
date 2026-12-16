@@ -64,12 +64,12 @@ function auth(msg=''){
 async function home(){
   view(`<h1>🖨️ PrintEasy</h1>
   <label class=btn>＋ Upload document<input id=f type=file accept="application/pdf,image/*" hidden></label>
-  <h2>MY FILES</h2><div id=docs class=mut>Loading…</div>
+  <h2>MY FILES</h2><div class=mut>Files are auto-deleted after 30 days.</div><div id=docs class=mut>Loading…</div>
   <h2>MY PRINT JOBS</h2><div id=jobs class=mut>Loading…</div>
   <button class=sec id=o>Log out</button>`);
   $('#f').onchange=e=>e.target.files[0]&&pick(e.target.files[0]);
   $('#o').onclick=async()=>{await sb.auth.signOut();auth()};
-  const{data:d}=await sb.from('documents').select('*').order('created_at',{ascending:false});
+  const{data:d}=await sb.from('documents').select('*').is('deleted_at',null).order('created_at',{ascending:false});
   S.docs=d||[];
   let last='',h='';
   S.docs.forEach((r,i)=>{
