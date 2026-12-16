@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b57d0">
+<title>PrintEasy</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#14181f;--mut:#6b7280;--pri:#0b57d0;--bd:#e2e5ea}
+@media(prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b2027;--tx:#eceff4;--mut:#9aa4b2;--pri:#6ea8fe;--bd:#2b323c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif}
+#app{max-width:480px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:8px 0 16px}h2{font-size:15px;color:var(--mut);margin:22px 0 8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin:8px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+input,select{width:100%;padding:12px;margin:6px 0;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--tx);font-size:16px}
+button,.btn{display:block;width:100%;text-align:center;padding:14px;margin:8px 0;border:0;border-radius:10px;background:var(--pri);color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+button.sec{background:transparent;color:var(--pri);border:1px solid var(--bd)}
+button.sm{width:auto;padding:8px 12px;margin:0;font-size:14px}
+.mut{color:var(--mut);font-size:14px}
+.step{display:flex;align-items:center;gap:16px;justify-content:center}
+.step button{width:48px;height:48px;font-size:24px;margin:0}
+.step b{font-size:28px;min-width:40px;text-align:center}
+.prev{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:6px;text-align:center}
+.prev img,.prev canvas{max-width:100%;max-height:340px}
+.amt{font-size:26px;font-weight:700;text-align:center;margin:8px 0}
+.tag{font-size:12px;padding:3px 8px;border-radius:99px;background:var(--bd)}
+.err{color:#d93025;font-size:14px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const $=s=>document.querySelector(s), app=$('#app'), view=h=>app.innerHTML=h;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let sb,user,S={};
+
+function init(){
+  const u=localStorage.getItem('sbUrl'),k=localStorage.getItem('sbKey');
+  if(!u||!k)return setup();
+  sb=supabase.createClient(u,k);
+  sb.auth.getSession().then(({data})=>{user=data.session&&data.session.user;user?home():auth()});
+}
+function setup(){
+  view(`<h1>Setup</h1><p class="mut">Supabase → Project Settings → API. Use the Project URL and the <b>anon public</b> key (never service_role).</p>
+  <input id=u placeholder="Project URL (https://xxxx.supabase.co)"><input id=k placeholder="anon public key">
+  <button id=s>Save</button>`);
+  $('#s').onclick=()=>{const u=$('#u').value.trim(),k=$('#k').value.trim();
+    if(!u||!k)return;localStorage.setItem('sbUrl',u);localStorage.setItem('sbKey',k);init()};
+}
+function auth(msg=''){
+  view(`<h1>🖨️ PrintEasy</h1><input id=e type=email placeholder="Email"><input id=p type=password placeholder="Password (6+ chars)">
+  <div class=err>${esc(msg)}</div><button id=l>Log in</button><button id=r class=sec>Create account</button>`);
+  $('#l').onclick=async()=>{const{data,error}=await sb.auth.signInWithPassword({email:$('#e').value.trim(),password:$('#p').value});
+    error?auth(error.message):(user=data.user,home())};
+  $('#r').onclick=async()=>{const{data,error}=await sb.auth.signUp({email:$('#e').value.trim(),password:$('#p').value});
+    if(error)return auth(error.message);
+    if(data.session){user=data.user;home()}else auth('Check your email to confirm, then log in.')};
+}
+async function home(){
+  view(`<h1>🖨️ PrintEasy</h1>
+  <label class=btn>＋ Upload document<input id=f type=file accept="application/pdf,image/*" hidden></label>
+  <h2>MY FILES</h2><div id=docs class=mut>Loading…</div>
+  <h2>MY PRINT JOBS</h2><div id=jobs class=mut>Loading…</div>
+  <button class=sec id=o>Log out</button>`);
+  $('#f').onchange=e=>e.target.files[0]&&pick(e.target.files[0]);
+  $('#o').onclick=async()=>{await sb.auth.signOut();auth()};
+  const{data:d}=await sb.from('documents').select('*').order('created_at',{ascending:false});
+  S.docs=d||[];
+  let last='',h='';
+  S.docs.forEach((r,i)=>{
+    if(r.upload_date!==last){last=r.upload_date;h+=`<div class=mut style="margin-top:10px">📁 ${esc(last)}</div>`}
+    h+=`<div class="card row"><div><b>${esc(r.name)}</b><div class=mut>${r.pages} page(s)</div></div><button class="sm" data-i="${i}">Print</button></div>`});
+  $('#docs').innerHTML=h||'No files yet.';
+  document.querySelectorAll('#docs button').forEach(b=>b.onclick=()=>{const r=S.docs[b.dataset.i];
+    S={row:r,name:r.name,pages:r.pages,copies:1};verify()});
+  const{data:j}=await sb.from('print_jobs').select('*,documents(name)').order('created_at',{ascending:false}).limit(10);
+  $('#jobs').innerHTML=(j||[]).map(x=>`<div class="card row"><div><b>${esc(x.documents?x.documents.name:'')}</b>
+    <div class=mut>${x.copies} copies · ₹${x.amount}</div></div><span class=tag>${x.payment_status==='paid'?x.status:x.payment_status}</span></div>`).join('')||'No jobs yet.';
+}
+async function pick(file){
+  let pages=1;
+  try{if(file.type==='application/pdf')pages=(await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise).numPages}
+  catch(e){return alert('Could not read this PDF.')}
+  S={file,name:file.name,pages,copies:1};verify();
+}
+async function showPreview(el){
+  if(!S.file){el.innerHTML='<span class=mut>Saved file</span>';return}
+  if(S.file.type.startsWith('image/')){el.innerHTML=`<img src="${URL.createObjectURL(S.file)}">`;return}
+  const pdf=await pdfjsLib.getDocument({data:await S.file.arrayBuffer()}).promise,pg=await pdf.getPage(1),
+  vp=pg.getViewport({scale:1.2}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+  await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;el.innerHTML='';el.appendChild(c);
+}
+async function verify(){
+  const{data:shops}=await sb.from('merchants').select('*');
+  if(!shops||!shops.length){alert('No print shop found yet. Add a merchant first.');return home()}
+  S.shops=shops;S.shop=S.shop&&shops.find(x=>x.id===S.shop.id)||shops[0];
+  view(`<h1>Verify document</h1><div class=prev id=pv>Loading preview…</div>
+  <div class=card><b>${esc(S.name)}</b><div class=mut>${S.pages} page(s)</div></div>
+  <h2>PRINT SHOP</h2><select id=sh>${shops.map(x=>`<option value="${x.id}" ${x.id===S.shop.id?'selected':''}>${esc(x.shop_name)} (₹${x.price_per_page}/page)</option>`).join('')}</select>
+  <h2>COPIES</h2><div class=step><button id=m>−</button><b id=c>${S.copies}</b><button id=a>＋</button></div>
+  <div class=amt id=t></div><div class=err id=er></div>
+  <button id=go>✔ Verified – send to shop</button><button class=sec id=bk>Cancel</button>`);
+  const upd=()=>{$('#c').textContent=S.copies;$('#t').textContent='₹'+(S.pages*S.copies*S.shop.price_per_page).toFixed(2)};upd();
+  $('#m').onclick=()=>{if(S.copies>1){S.copies--;upd()}};
+  $('#a').onclick=()=>{if(S.copies<100){S.copies++;upd()}};
+  $('#sh').onchange=e=>{S.shop=shops.find(x=>x.id===e.target.value);upd()};
+  $('#bk').onclick=home;
+  $('#go').onclick=send;
+  showPreview($('#pv')).catch(()=>$('#pv').textContent='Preview unavailable');
+}
+async function send(){
+  const b=$('#go');b.disabled=true;b.textContent='Sending…';
+  const fail=e=>{$('#er').textContent=e.message;b.disabled=false;b.textContent='Try again'};
+  let row=S.row;
+  if(!row){
+    const day=new Date().toISOString().slice(0,10),safe=S.name.replace(/[^\w.\-]+/g,'_'),
+    path=`${user.id}/${day}/${Date.now()}_${safe}`;
+    const up=await sb.storage.from('documents').upload(path,S.file,{contentType:S.file.type});
+    if(up.error)return fail(up.error);
+    const ins=await sb.from('documents').insert({user_id:user.id,name:S.name,storage_path:path,pages:S.pages,size_bytes:S.file.size}).select().single();
+    if(ins.error)return fail(ins.error);
+    row=ins.data;
+  }
+  const j=await sb.from('print_jobs').insert({user_id:user.id,document_id:row.id,merchant_id:S.shop.id,copies:S.copies}).select().single();
+  if(j.error)return fail(j.error);
+  view(`<h1>✅ Sent to shop</h1><div class=card><b>${esc(S.name)}</b><div class=mut>${S.copies} copies · ${j.data.pages} page(s)</div>
+  <div class=amt>₹${j.data.amount}</div></div><p class=mut>Payment options (online / cash) come in the next step.</p><button id=h>Back to home</button>`);
+  $('#h').onclick=home;
+}
+init();
+</script>
+</body>
+</html>
