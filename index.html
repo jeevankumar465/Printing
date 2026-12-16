@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b57d0">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PrintEasy">
 <title>PrintEasy</title>
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--tx:#14181f;--mut:#6b7280;--pri:#0b57d0;--bd:#e2e5ea}
@@ -38,6 +43,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/p
 const $=s=>document.querySelector(s), app=$('#app'), view=h=>{clearInterval(window.tm);app.innerHTML=h};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let sb,user,S={};
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.dip=e;const b=$('#ins');if(b)b.style.display='block'});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 function init(){
   const u=localStorage.getItem('sbUrl'),k=localStorage.getItem('sbKey');
@@ -66,9 +73,11 @@ async function home(){
   <label class=btn>＋ Upload document<input id=f type=file accept="application/pdf,image/*" hidden></label>
   <h2>MY FILES</h2><div class=mut>Files are auto-deleted after 30 days.</div><div id=docs class=mut>Loading…</div>
   <h2>MY PRINT JOBS</h2><div id=jobs class=mut>Loading…</div>
-  <button class=sec id=o>Log out</button>`);
+  <button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
   $('#f').onchange=e=>e.target.files[0]&&pick(e.target.files[0]);
   $('#o').onclick=async()=>{await sb.auth.signOut();auth()};
+  if(window.dip)$('#ins').style.display='block';
+  $('#ins').onclick=async()=>{const e=window.dip;window.dip=null;$('#ins').style.display='none';if(e)e.prompt()};
   const{data:d}=await sb.from('documents').select('*').is('deleted_at',null).order('created_at',{ascending:false});
   S.docs=d||[];
   let last='',h='';
