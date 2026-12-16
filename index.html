@@ -35,7 +35,7 @@ button.sm{width:auto;padding:8px 12px;margin:0;font-size:14px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-const $=s=>document.querySelector(s), app=$('#app'), view=h=>app.innerHTML=h;
+const $=s=>document.querySelector(s), app=$('#app'), view=h=>{clearInterval(window.tm);app.innerHTML=h};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let sb,user,S={};
 
@@ -79,8 +79,10 @@ async function home(){
   document.querySelectorAll('#docs button').forEach(b=>b.onclick=()=>{const r=S.docs[b.dataset.i];
     S={row:r,name:r.name,pages:r.pages,copies:1};verify()});
   const{data:j}=await sb.from('print_jobs').select('*,documents(name)').order('created_at',{ascending:false}).limit(10);
-  $('#jobs').innerHTML=(j||[]).map(x=>`<div class="card row"><div><b>${esc(x.documents?x.documents.name:'')}</b>
+  $('#jobs').innerHTML=(j||[]).map(x=>`<div class="card row" data-j="${x.id}" style="cursor:pointer"><div><b>${esc(x.documents?x.documents.name:'')}</b>
     <div class=mut>${x.copies} copies · ₹${x.amount}</div></div><span class=tag>${x.payment_status==='paid'?x.status:x.payment_status}</span></div>`).join('')||'No jobs yet.';
+  document.querySelectorAll('#jobs [data-j]').forEach(c=>c.onclick=()=>jobView(c.dataset.j));
+  document.querySelectorAll('#jobs [data-j]').forEach(c=>c.onclick=()=>jobView(c.dataset.j));
 }
 async function pick(file){
   let pages=1;
@@ -129,8 +131,25 @@ async function send(){
   const j=await sb.from('print_jobs').insert({user_id:user.id,document_id:row.id,merchant_id:S.shop.id,copies:S.copies}).select().single();
   if(j.error)return fail(j.error);
   view(`<h1>✅ Sent to shop</h1><div class=card><b>${esc(S.name)}</b><div class=mut>${S.copies} copies · ${j.data.pages} page(s)</div>
-  <div class=amt>₹${j.data.amount}</div></div><p class=mut>Payment options (online / cash) come in the next step.</p><button id=h>Back to home</button>`);
+  <div class=amt>₹${j.data.amount}</div></div><button id=pay>Choose payment</button><button class=sec id=h>Back to home</button>`);
+  $('#h').onclick=home;$('#pay').onclick=()=>jobView(j.data.id);
+}
+async function jobView(id){
+  const{data:j,error}=await sb.from('print_jobs').select('*,documents(name)').eq('id',id).single();
+  if(error)return alert(error.message);
+  const ps=j.payment_status;let body='';
+  if(ps==='unpaid')body=`<button disabled style="opacity:.5">💳 Pay online (coming soon)</button><button id=ca>💵 Pay by cash</button>`;
+  else if(ps==='cash_requested')body=`<div class=card>⏳ Waiting for the shop to confirm your cash payment…</div>`;
+  else if(ps==='cash_approved')body=`<div class=card>Shop confirmed your cash. Enter the 6-digit code they show you.</div><input id=cd inputmode=numeric maxlength=6 placeholder="6-digit code"><button id=cf>Confirm code</button>`;
+  else if(j.status==='created')body=`<div class=card>✅ Payment confirmed</div><button id=pr>🖨️ Print now</button>`;
+  else body=`<div class=card>Status: <b>${j.status}</b></div>`;
+  view(`<h1>Print job</h1><div class=card><b>${esc(j.documents?j.documents.name:'')}</b><div class=mut>${j.copies} copies · ${j.pages} page(s)</div><div class=amt>₹${j.amount}</div></div>${body}<div class=err id=er></div><button class=sec id=h>Back</button>`);
+  const run=async p=>{const{error}=await p;error?$('#er').textContent=error.message:jobView(id)};
   $('#h').onclick=home;
+  if($('#ca'))$('#ca').onclick=()=>run(sb.rpc('request_cash',{p_job:id}));
+  if($('#cf'))$('#cf').onclick=()=>run(sb.rpc('redeem_cash_code',{p_job:id,p_code:$('#cd').value.trim()}));
+  if($('#pr'))$('#pr').onclick=()=>run(sb.rpc('start_print',{p_job:id}));
+  if(ps==='cash_requested'||['queued','printing'].includes(j.status))window.tm=setInterval(()=>jobView(id),4000);
 }
 init();
 </script>

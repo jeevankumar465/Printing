@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PrintEasy Merchant</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#14181f;--mut:#6b7280;--pri:#0b57d0;--bd:#e2e5ea}
+@media(prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b2027;--tx:#eceff4;--mut:#9aa4b2;--pri:#6ea8fe;--bd:#2b323c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif}
+#app{max-width:720px;margin:0 auto;padding:16px}h1{font-size:22px;margin:8px 0 12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin:10px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+input{width:100%;padding:12px;margin:6px 0;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--tx);font-size:16px}
+button{display:block;width:100%;padding:12px;margin:8px 0;border:0;border-radius:10px;background:var(--pri);color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+button.sec{background:transparent;color:var(--pri);border:1px solid var(--bd)}
+.tabs{display:flex;gap:8px}.tabs button{margin:0;padding:10px 4px;font-size:14px}
+.mut{color:var(--mut);font-size:14px}.tag{font-size:12px;padding:3px 8px;border-radius:99px;background:var(--bd);white-space:nowrap}
+.code{font-size:36px;font-weight:800;letter-spacing:8px;text-align:center;margin:10px 0}.err{color:#d93025;font-size:14px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),app=$('#app'),view=h=>app.innerHTML=h;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let sb,user,shop,tab='cash',jobs=[];
+function init(){
+  const u=localStorage.getItem('sbUrl'),k=localStorage.getItem('sbKey');
+  if(!u||!k)return view('<h1>Setup needed</h1><p class=mut>Open the customer app once on this browser and save your Supabase URL and key, then reload this page.</p>');
+  sb=supabase.createClient(u,k);
+  sb.auth.getSession().then(({data})=>{user=data.session&&data.session.user;user?start():login()});
+}
+function login(msg=''){
+  view(`<h1>🏪 Merchant login</h1><input id=e type=email placeholder="Email"><input id=p type=password placeholder="Password"><div class=err>${esc(msg)}</div><button id=l>Log in</button>`);
+  $('#l').onclick=async()=>{const{data,error}=await sb.auth.signInWithPassword({email:$('#e').value.trim(),password:$('#p').value});
+    error?login(error.message):(user=data.user,start())};
+}
+async function start(){
+  const{data}=await sb.from('merchants').select('*').eq('owner_id',user.id).limit(1);
+  shop=data&&data[0];
+  if(!shop)return view('<h1>No shop</h1><p class=mut>This account has no merchant row. Run the merchant SQL in Supabase.</p><button class=sec id=o>Log out</button>'),$('#o').onclick=out;
+  sb.channel('jobs').on('postgres_changes',{event:'*',schema:'public',table:'print_jobs'},load).subscribe();
+  setInterval(load,8000);load();
+}
+const out=async()=>{await sb.auth.signOut();location.reload()};
+async function load(){
+  const{data}=await sb.from('print_jobs').select('*,documents(name,storage_path)').eq('merchant_id',shop.id).order('queue_no',{ascending:false}).limit(100);
+  jobs=data||[];draw();
+}
+const F={cash:j=>['cash_requested','cash_approved'].includes(j.payment_status)&&j.status==='created',queue:j=>['queued','printing'].includes(j.status),all:()=>true};
+const T={cash:'💵 Cash',queue:'🖨️ Queue',all:'All'};
+function draw(){
+  const tabs=Object.keys(T).map(k=>`<button class="${k===tab?'':'sec'}" data-t="${k}">${T[k]} (${jobs.filter(F[k]).length})</button>`).join('');
+  const now=Date.now();
+  const list=jobs.filter(F[tab]).map(j=>{
+    const exp=j.cash_code_expires_at&&new Date(j.cash_code_expires_at)<now;
+    return `<div class=card><div class=row><b>#${j.queue_no} ${esc(j.documents?j.documents.name:'')}</b><span class=tag>${j.payment_status==='paid'?j.status:j.payment_status}</span></div>
+    <div class=mut>${j.copies} copies · ${j.pages} page(s) · ₹${j.amount} · ${new Date(j.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</div>
+    ${j.payment_status==='cash_requested'||(j.payment_status==='cash_approved'&&exp)?`<button data-a=ap data-id="${j.id}">💵 Cash received – ${exp?'new code':'get code'}</button>`:''}
+    ${j.payment_status==='cash_approved'&&j.cash_code&&!exp?`<div class=code>${j.cash_code}</div><div class=mut style="text-align:center">Show this to the customer · valid 10 min</div>`:''}
+    <button class=sec data-a=vw data-id="${j.id}">View file</button></div>`}).join('');
+  view(`<div class=row><h1>🏪 ${esc(shop.shop_name)}</h1><span class=mut>live</span></div><div class=tabs>${tabs}</div>${list||'<p class=mut>Nothing here.</p>'}<button class=sec id=o>Log out</button>`);
+  $('#o').onclick=out;
+  document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;draw()});
+  document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>act(b.dataset.a,b.dataset.id));
+}
+async function act(a,id){
+  const j=jobs.find(x=>x.id===id);
+  if(a==='ap'){const{error}=await sb.rpc('approve_cash',{p_job:id});if(error)alert(error.message);load()}
+  if(a==='vw'){const{data,error}=await sb.storage.from('documents').createSignedUrl(j.documents.storage_path,120);
+    error?alert(error.message):window.open(data.signedUrl,'_blank')}
+}
+init();
+</script>
+</body>
+</html>
