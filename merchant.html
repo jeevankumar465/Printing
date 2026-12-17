@@ -70,6 +70,7 @@ async function loadEarn(){
 const F={cash:j=>['cash_requested','cash_approved'].includes(j.payment_status)&&j.status==='created',queue:j=>['queued','printing'].includes(j.status),all:()=>true};
 const T={cash:'💵 Cash',queue:'🖨️ Queue',all:'All'};
 function draw(){
+  if(tab==='set')return; // keep the settings form untouched by auto-refresh
   if(tab==='earn')return drawEarn();
   const tabs=Object.keys(T).map(k=>`<button class="${k===tab?'':'sec'}" data-t="${k}">${T[k]} (${jobs.filter(F[k]).length})</button>`).join('');
   const now=Date.now();
@@ -80,13 +81,32 @@ function draw(){
     ${j.payment_status==='cash_requested'||(j.payment_status==='cash_approved'&&exp)?`<button data-a=ap data-id="${j.id}">💵 Cash received – ${exp?'new code':'get code'}</button>`:''}
     ${j.payment_status==='cash_approved'&&j.cash_code&&!exp?`<div class=code>${j.cash_code}</div><div class=mut style="text-align:center">Show this to the customer · valid 10 min</div>`:''}
     <button class=sec data-a=vw data-id="${j.id}">View file</button></div>`}).join('');
-  view(`<div class=row><h1>🏪 ${esc(shop.shop_name)}</h1><button class=sec id=earn style="width:auto;margin:0;padding:8px 12px;font-size:14px">💰 Earnings</button></div><div class=tabs>${tabs}</div>${list||'<p class=mut>Nothing here.</p>'}<button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
+  view(`<div class=row><h1>🏪 ${esc(shop.shop_name)}</h1><button class=sec id=earn style="width:auto;margin:0;padding:8px 12px;font-size:14px">💰 Earnings</button></div><div class=tabs>${tabs}</div>${list||'<p class=mut>Nothing here.</p>'}<button class=sec id=set>⚙️ Shop settings</button><button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
   $('#o').onclick=out;
+  $('#set').onclick=()=>{tab='set';drawSet()};
   $('#earn').onclick=async()=>{tab='earn';await loadEarn();draw()};
   if(window.dip)$('#ins').style.display='block';
   $('#ins').onclick=()=>{const e=window.dip;window.dip=null;$('#ins').style.display='none';if(e)e.prompt()};
   document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;draw()});
   document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>act(b.dataset.a,b.dataset.id));
+}
+function drawSet(){
+  view(`<div class=row><h1>⚙️ Shop settings</h1><button class=sec id=bk style="width:auto;margin:0;padding:8px 12px;font-size:14px">← Jobs</button></div>
+  <div class=card><label class=mut>Shop name</label><input id=sn value="${esc(shop.shop_name)}" maxlength=60>
+  <label class=mut>Price per page (₹)</label><input id=sp type=number inputmode=decimal step=0.5 min=0.5 max=500 value="${shop.price_per_page}">
+  <div class=mut>New jobs use the new price. Jobs already created keep their old amount.</div></div>
+  <div class=err id=er></div><div id=ok class=mut></div><button id=sv>Save changes</button>`);
+  $('#bk').onclick=()=>{tab='cash';draw()};
+  $('#sv').onclick=async()=>{
+    const name=$('#sn').value.trim(),price=parseFloat($('#sp').value);
+    $('#ok').textContent='';
+    if(!name)return $('#er').textContent='Enter a shop name';
+    if(!(price>=0.5&&price<=500))return $('#er').textContent='Price must be between ₹0.5 and ₹500';
+    $('#er').textContent='';
+    const{data,error}=await sb.from('merchants').update({shop_name:name,price_per_page:price}).eq('id',shop.id).select().single();
+    if(error)return $('#er').textContent=error.message;
+    shop=data;$('#ok').textContent='Saved ✅';
+  };
 }
 const money=n=>'₹'+(Math.round(n*100)/100);
 function drawEarn(){
