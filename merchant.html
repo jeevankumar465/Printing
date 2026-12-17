@@ -72,6 +72,17 @@ function checkNew(){
 }
 async function keepAwake(){try{if(awake&&'wakeLock' in navigator&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}else if(!awake&&wl){await wl.release();wl=null}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')keepAwake()});
+const VAPID='BHVadzUKXjwBU9EoYTDtj7m61k_1dGjHJuNW_RwmzcDEL4F8o6erzK_R4LYeakT9jTEo0QhOxXVbePZV44wAPLA';
+const b64=s=>{const r=atob((s+'='.repeat((4-s.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...r].map(c=>c.charCodeAt(0)))};
+async function pushOn(){
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!window.Notification)throw new Error('Push is not supported on this browser');
+  if(await Notification.requestPermission()!=='granted')throw new Error('Notifications are blocked. Allow them in Chrome site settings.');
+  const reg=await navigator.serviceWorker.ready;
+  const sub=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(VAPID)});
+  const j=sub.toJSON();
+  const{error}=await sb.from('push_subscriptions').upsert({merchant_id:shop.id,user_id:user.id,endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth},{onConflict:'endpoint'});
+  if(error)throw error;
+}
 function init(){
   const u=localStorage.getItem('sbUrl'),k=localStorage.getItem('sbKey');
   if(!u||!k)return setup();
@@ -138,14 +149,14 @@ function drawSet(){
   <div class=mut>New jobs use the new price. Jobs already created keep their old amount.</div></div>
   <div class=err id=er></div><div id=ok class=mut></div><button id=sv>Save changes</button>
   <div class=card><div class=row><b>🔔 New-job alerts</b><span class=tag>${alertsOn?'on':'off'}</span></div>
-  <div class=mut>Sound, vibration and a banner when a job enters the queue or a customer asks to pay cash. Works while the shop app is open.</div>
-  <button class=sec id=al>${alertsOn?'Turn alerts off':'Turn alerts on'}</button><button class=sec id=nt>Allow phone notifications</button>
+  <div class=mut>Sound, vibration and a banner when a job enters the queue or a customer asks to pay cash. Turn on push to also get them when the app is closed.</div>
+  <button class=sec id=al>${alertsOn?'Turn alerts off':'Turn alerts on'}</button><button class=sec id=nt>Enable push notifications (works when app is closed)</button>
   <button class=sec id=aw>${awake?'Keep screen on: ON':'Keep screen on: OFF'}</button><button class=sec id=ts>Test alert</button></div>`);
   $('#bk').onclick=()=>{tab='cash';draw()};
   $('#al').onclick=()=>{alertsOn=!alertsOn;localStorage.setItem('alerts',alertsOn?'1':'0');drawSet()};
   $('#aw').onclick=()=>{awake=!awake;localStorage.setItem('awake',awake?'1':'0');keepAwake();drawSet()};
   $('#ts').onclick=()=>notify('Test alert – sound and vibration work!');
-  $('#nt').onclick=async()=>{$('#ok').textContent=window.Notification?(await Notification.requestPermission()==='granted'?'Phone notifications allowed ✅':'Blocked – allow them in Chrome site settings'):'Notifications are not supported here'};
+  $('#nt').onclick=async()=>{try{await pushOn();$('#ok').textContent='Push notifications enabled ✅ You will be alerted even when the app is closed.'}catch(e){$('#ok').textContent=e.message||String(e)}};
   $('#sv').onclick=async()=>{
     const name=$('#sn').value.trim(),price=parseFloat($('#sp').value),pc=parseFloat($('#sc').value);
     $('#ok').textContent='';

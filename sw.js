@@ -18,3 +18,21 @@ self.addEventListener('fetch', e => {
       .catch(() => caches.match(e.request))
   );
 });
+
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data.json(); } catch (_) {}
+  e.waitUntil(clients.matchAll({ type: 'window' }).then(list => {
+    if (list.some(c => c.visibilityState === 'visible')) return; // app is open: it alerts by itself
+    return self.registration.showNotification(d.title || 'PrintEasy Shop', {
+      body: d.body || 'New update', icon: 'merchant-192.png', badge: 'merchant-192.png',
+      tag: 'job', renotify: true, vibrate: [200, 100, 200]
+    });
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) if (c.url.includes('merchant.html')) return c.focus();
+    return clients.openWindow('merchant.html');
+  }));
+});
