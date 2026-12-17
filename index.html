@@ -82,7 +82,7 @@ function auth(msg=''){
 }
 async function home(){
   view(`<h1>🖨️ PrintEasy</h1>
-  <label class=btn>＋ Upload document<input id=f type=file accept="application/pdf,image/*" hidden></label>
+  <label class=btn>＋ Upload document<input id=f type=file accept="application/pdf,image/jpeg,image/png,image/webp" hidden></label>
   <h2>MY FILES</h2><div class=mut>Files are auto-deleted after 30 days.</div><div id=docs class=mut>Loading…</div>
   <h2>MY PRINT JOBS</h2><div id=jobs class=mut>Loading…</div>
   <button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
@@ -107,8 +107,11 @@ async function home(){
 }
 async function pick(file){
   let pages=1;
+  if(file.size>20*1024*1024)return alert('File too large (max 20 MB).');
+  if(!/^(application\/pdf|image\/(jpeg|png|webp))$/.test(file.type))return alert('Only PDF, JPG, PNG or WebP files are allowed.');
   try{if(file.type==='application/pdf')pages=(await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise).numPages}
   catch(e){return alert('Could not read this PDF.')}
+  if(pages>500)return alert('Too many pages (max 500).');
   S={file,name:file.name,pages,copies:1};verify();
 }
 async function showPreview(el){
@@ -177,7 +180,7 @@ async function jobView(id){
   else if(st==='done')body=`<div class=card>✅ Printed. Please collect your pages from the shop.</div>`;
   else if(st==='failed')body=`<div class=card>Status: <b>failed</b>. Please ask the shop.</div>`;
   else if(ps==='unpaid')body=`<button disabled style="opacity:.5">💳 Pay online (coming soon)</button><button id=ca>💵 Pay by cash</button>`;
-  else if(ps==='cash_requested')body=`<div class=card>⏳ Waiting for the shop to confirm your cash payment…</div>`;
+  else if(ps==='cash_requested')body=`<div class=card>⏳ Waiting for the shop to accept your cash payment. Please hand over the cash.</div>`;
   else if(ps==='cash_approved')body=`<div class=card>Shop confirmed your cash. Enter the 6-digit code they show you.</div><input id=cd inputmode=numeric maxlength=6 placeholder="6-digit code"><button id=cf>Confirm code</button>`;
   else body=`<div class=card>✅ Payment confirmed</div><button id=pr>🖨️ Print now</button><div class=mut>Paid jobs can't be cancelled here. Ask the shop.</div>`;
   if(st==='created'&&['unpaid','cash_requested','cash_approved'].includes(ps))extra=`<button class=sec id=cx>Cancel this job</button>`;

@@ -128,8 +128,7 @@ function draw(){
     const exp=j.cash_code_expires_at&&new Date(j.cash_code_expires_at)<now;
     return `<div class=card><div class=row><b>#${j.queue_no} ${esc(j.documents?j.documents.name:'')}</b>${tg(j.payment_status==='refunded'?'refunded':j.status==='cancelled'?'cancelled':j.payment_status==='paid'?j.status:j.payment_status)}</div>
     <div class=mut>${j.copies} copies · ${j.pages} page(s) · ${j.color?'🎨 Color':'⚫ B&W'} · ₹${j.amount} · ${new Date(j.created_at).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</div>
-    ${j.payment_status==='cash_requested'||(j.payment_status==='cash_approved'&&exp)?`<button data-a=ap data-id="${j.id}">💵 Cash received – ${exp?'new code':'get code'}</button>`:''}
-    ${j.payment_status==='cash_approved'&&j.cash_code&&!exp?`<div class=code>${j.cash_code}</div><div class=mut style="text-align:center">Show this to the customer · valid 10 min</div>`:''}
+    ${j.payment_status==='cash_requested'?`<button data-a=ap data-id="${j.id}">💵 Cash received – Accept payment</button>`:''}
     <button class=sec data-a=vw data-id="${j.id}">📄 Open file to print</button>
     ${j.status==='queued'||j.status==='printing'?`<button data-a=pr data-id="${j.id}">✅ Mark printed</button><button class=sec data-a=rf data-id="${j.id}" style="color:#d93025">❌ Can't print – cancel &amp; refund</button>`:''}</div>`}).join('');
   view(`<div class=row><h1>🏪 ${esc(shop.shop_name)}</h1><button class=sec id=earn style="width:auto;margin:0;padding:8px 12px;font-size:14px">💰 Earnings</button></div><div class=tabs>${tabs}</div>${list||'<p class=mut>Nothing here.</p>'}<button class=sec id=set>⚙️ Shop settings</button><button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
@@ -224,7 +223,7 @@ function drawEarn(){
 }
 async function act(a,id){
   const j=jobs.find(x=>x.id===id);
-  if(a==='ap'){const{error}=await sb.rpc('approve_cash',{p_job:id});if(error)alert(error.message);load()}
+  if(a==='ap'){if(!confirm('Accept ₹'+j.amount+' cash for #'+j.queue_no+'? Tap OK only after you have received the cash.'))return;const{error}=await sb.rpc('accept_cash',{p_job:id});if(error)alert(error.message);load()}
   if(a==='pr'){if(!confirm('Mark #'+j.queue_no+' as printed?'))return;const{error}=await sb.rpc('mark_printed',{p_job:id});if(error)alert(error.message);load()}
   if(a==='rf'){if(!confirm('Cancel #'+j.queue_no+' and give ₹'+j.amount+' back to the customer in cash? Hand over the cash first, then tap OK.'))return;const{error}=await sb.rpc('cancel_refund',{p_job:id,p_note:null});if(error)alert(error.message);load()}
   if(a==='vw'){if(j.documents.deleted_at)return alert('This file was auto-deleted after the retention period.');const{data,error}=await sb.storage.from('documents').createSignedUrl(j.documents.storage_path,120);
