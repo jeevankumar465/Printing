@@ -31,7 +31,7 @@ button.sec{background:transparent;color:var(--pri);border:1px solid var(--bd)}
 <script>
 const $=s=>document.querySelector(s),app=$('#app'),view=h=>app.innerHTML=h;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let sb,user,shop,tab='cash',jobs=[],earn=[],refunds=[],earnErr='';
+let sb,user,shop,tab='cash',jobs=[],earn=[],refunds=[],earnErr='',earnView='day',eFrom='',eTo='';
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.dip=e;const b=$('#ins');if(b)b.style.display='block'});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 function init(){
@@ -64,14 +64,14 @@ async function load(){
   draw();
 }
 async function loadEarn(){
-  const{data,error}=await sb.from('print_jobs').select('amount,pages,copies,payment_type,paid_at,payment_status').eq('merchant_id',shop.id).in('payment_status',['paid','refunded']).order('paid_at',{ascending:false}).limit(5000);
+  const{data,error}=await sb.from('print_jobs').select('amount,pages,copies,payment_type,paid_at,payment_status,color').eq('merchant_id',shop.id).in('payment_status',['paid','refunded']).order('paid_at',{ascending:false}).limit(5000);
   const rows=data||[];earn=rows.filter(r=>r.payment_status==='paid');refunds=rows.filter(r=>r.payment_status==='refunded');earnErr=error?error.message:'';
 }
 const F={cash:j=>['cash_requested','cash_approved'].includes(j.payment_status)&&j.status==='created',queue:j=>['queued','printing'].includes(j.status),all:()=>true};
 const T={cash:'💵 Cash',queue:'🖨️ Queue',all:'All'};
 function draw(){
   if(tab==='set')return; // keep the settings form untouched by auto-refresh
-  if(tab==='earn')return drawEarn();
+  if(tab==='earn'){if(document.activeElement&&document.activeElement.tagName==='INPUT')return;return drawEarn()}
   const tabs=Object.keys(T).map(k=>`<button class="${k===tab?'':'sec'}" data-t="${k}">${T[k]} (${jobs.filter(F[k]).length})</button>`).join('');
   const now=Date.now();
   const list=(tab==='queue'?jobs.filter(F.queue).sort((a,b)=>new Date(a.queued_at)-new Date(b.queued_at)):jobs.filter(F[tab])).map(j=>{
@@ -111,27 +111,58 @@ function drawSet(){
   };
 }
 const money=n=>'₹'+(Math.round(n*100)/100);
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>{const x=new Date(d);return x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate())};
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const wkStart=d=>{const x=new Date(d);x.setHours(0,0,0,0);return ymd(addDays(x,-((x.getDay()+6)%7)))};
+const dLab=k=>new Date(k+'T00:00').toLocaleDateString([], {weekday:'short',day:'2-digit',month:'short'});
 function drawEarn(){
-  if(earnErr)return view(`<h1>💰 Earnings</h1><div class=card><div class=err>${esc(earnErr)}</div><p class=mut>Run the earnings SQL (04_earnings.sql) in Supabase first.</p></div><button class=sec id=bk>← Back to jobs</button>`),$('#bk').onclick=()=>{tab='cash';draw()};
-  const day=d=>new Date(d).toLocaleDateString('en-CA'),now=new Date(),tk=day(now);
-  const wk=new Date(now);wk.setDate(wk.getDate()-6);wk.setHours(0,0,0,0);
-  const sum=f=>earn.filter(f).reduce((a,r)=>a+Number(r.amount),0);
-  const today=sum(r=>day(r.paid_at)===tk),week=sum(r=>new Date(r.paid_at)>=wk),
-    month=sum(r=>{const d=new Date(r.paid_at);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear()}),all=sum(()=>true);
-  const cash=sum(r=>r.payment_type==='cash'),online=sum(r=>r.payment_type==='online');
-  const pages=earn.reduce((a,r)=>a+r.pages*r.copies,0);
-  const by={};earn.forEach(r=>{const k=day(r.paid_at);const o=by[k]||(by[k]={n:0,p:0,a:0});o.n++;o.p+=r.pages*r.copies;o.a+=Number(r.amount)});
-  const days=Object.keys(by).sort().reverse().slice(0,30);
+  if(earnErr)return view(`<h1>💰 Earnings</h1><div class=card><div class=err>${esc(earnErr)}</div><p class=mut>Run the earnings SQL (04_earnings.sql) and 06/07 SQL in Supabase first.</p></div><button class=sec id=bk>← Back to jobs</button>`),$('#bk').onclick=()=>{tab='cash';draw()};
+  const now=new Date(),todayY=ymd(now);
+  if(!eFrom){eFrom=ymd(new Date(now.getFullYear(),now.getMonth(),1));eTo=todayY}
+  const sumA=f=>earn.filter(f).reduce((a,r)=>a+Number(r.amount),0);
+  const wk=addDays(now,-6);wk.setHours(0,0,0,0);
+  const cToday=sumA(r=>ymd(r.paid_at)===todayY),cWeek=sumA(r=>new Date(r.paid_at)>=wk),
+    cMonth=sumA(r=>{const d=new Date(r.paid_at);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear()}),cAll=sumA(()=>true);
   const stat=(l,v)=>`<div class=card style="flex:1 1 45%;margin:0;text-align:center"><div class=mut>${l}</div><div style="font-size:24px;font-weight:700">${money(v)}</div></div>`;
+  // report range
+  let fromY,toY=todayY;
+  if(earnView==='day')fromY=ymd(addDays(now,-29));
+  else if(earnView==='week')fromY=wkStart(addDays(now,-77));
+  else if(earnView==='month')fromY=ymd(new Date(now.getFullYear(),now.getMonth()-11,1));
+  else{fromY=eFrom;toY=eTo}
+  const inR=r=>{const y=ymd(r.paid_at);return y>=fromY&&y<=toY};
+  const R=earn.filter(inR),RF=refunds.filter(inR);
+  const keyOf=r=>earnView==='week'?wkStart(r.paid_at):earnView==='month'?ymd(r.paid_at).slice(0,7):ymd(r.paid_at);
+  const blank=()=>({bp:0,ba:0,bj:0,cp:0,ca:0,cj:0});
+  const add=(o,r)=>{const p=r.pages*r.copies,a=Number(r.amount);if(r.color){o.cp+=p;o.ca+=a;o.cj++}else{o.bp+=p;o.ba+=a;o.bj++}};
+  const T=blank(),by={};
+  R.forEach(r=>{add(T,r);const k=keyOf(r);add(by[k]||(by[k]=blank()),r)});
+  const keys=Object.keys(by).sort().reverse();
+  const label=k=>earnView==='month'?new Date(k+'-01T00:00').toLocaleDateString([], {month:'long',year:'numeric'}):earnView==='week'?dLab(k)+' – '+dLab(ymd(addDays(new Date(k+'T00:00'),6))):dLab(k);
+  const cashT=R.filter(r=>r.payment_type==='cash').reduce((a,r)=>a+Number(r.amount),0),onlineT=R.filter(r=>r.payment_type==='online').reduce((a,r)=>a+Number(r.amount),0);
+  const refT=RF.reduce((a,r)=>a+Number(r.amount),0);
+  const rangeLab=earnView==='custom'?dLab(fromY)+' – '+dLab(toY):{day:'Last 30 days',week:'Last 12 weeks',month:'Last 12 months'}[earnView];
+  const seg=[['day','Daily'],['week','Weekly'],['month','Monthly'],['custom','Custom']].map(([v,l])=>`<button class="${earnView===v?'':'sec'}" data-v="${v}" style="margin:0;padding:10px 4px;font-size:14px">${l}</button>`).join('');
+  const custom=earnView==='custom'?`<div style="display:flex;gap:8px;margin-top:8px"><div style="flex:1"><label class=mut>From</label><input type=date id=df value="${eFrom}" max="${todayY}"></div><div style="flex:1"><label class=mut>To</label><input type=date id=dt value="${eTo}" max="${todayY}"></div></div>`:'';
+  const line=(l,pg,jb,a)=>`<div class=row><span class=mut>${l} · ${pg} page(s) · ${jb} job(s)</span><b>${money(a)}</b></div>`;
   view(`<div class=row><h1>💰 Earnings</h1><button class=sec id=bk style="width:auto;margin:0;padding:8px 12px;font-size:14px">← Jobs</button></div>
-  <div style="display:flex;flex-wrap:wrap;gap:8px">${stat('Today',today)}${stat('Last 7 days',week)}${stat('This month',month)}${stat('All time',all)}</div>
-  <div class=card><div class=row><span class=mut>Cash</span><b>${money(cash)}</b></div><div class=row><span class=mut>Online</span><b>${money(online)}</b></div>
-  <div class=row><span class=mut>Refunded (cash)</span><b>${money(refunds.reduce((a,r)=>a+Number(r.amount),0))}</b></div><div class=row><span class=mut>Paid jobs</span><b>${earn.length}</b></div><div class=row><span class=mut>Pages (paid jobs)</span><b>${pages}</b></div></div>
-  <h2 style="font-size:15px;color:var(--mut);margin:18px 0 6px">DAILY HISTORY</h2>
-  ${days.map(k=>`<div class="card row"><div><b>${new Date(k+'T00:00').toLocaleDateString([], {weekday:'short',day:'2-digit',month:'short'})}</b><div class=mut>${by[k].n} job(s) · ${by[k].p} page(s)</div></div><b>${money(by[k].a)}</b></div>`).join('')||'<p class=mut>No paid jobs yet.</p>'}
+  <div class=mut style="margin-bottom:8px">Prices: ⚫ B&amp;W ${money(shop.price_per_page)}/page · 🎨 Color ${money(shop.price_color)}/page</div>
+  <div style="display:flex;flex-wrap:wrap;gap:8px">${stat('Today',cToday)}${stat('Last 7 days',cWeek)}${stat('This month',cMonth)}${stat('All time',cAll)}</div>
+  <h2 style="font-size:15px;color:var(--mut);margin:18px 0 8px">REPORT</h2>
+  <div style="display:flex;gap:6px">${seg}</div>${custom}
+  <div class=card><div class=row><b>${rangeLab}</b><b style="font-size:22px">${money(T.ba+T.ca)}</b></div>
+  ${line('⚫ Black &amp; white',T.bp,T.bj,T.ba)}${line('🎨 Color',T.cp,T.cj,T.ca)}
+  <div class=row><span class=mut>Cash</span><b>${money(cashT)}</b></div><div class=row><span class=mut>Online</span><b>${money(onlineT)}</b></div>
+  <div class=row><span class=mut>Refunded (cash)</span><b>${money(refT)}</b></div></div>
+  ${keys.map(k=>{const o=by[k];return `<div class=card><div class=row><b>${label(k)}</b><b>${money(o.ba+o.ca)}</b></div>
+  <div class=row><span class=mut>⚫ B&amp;W · ${o.bp} page(s) · ${o.bj} job(s)</span><span>${money(o.ba)}</span></div>
+  <div class=row><span class=mut>🎨 Color · ${o.cp} page(s) · ${o.cj} job(s)</span><span>${money(o.ca)}</span></div></div>`}).join('')||'<p class=mut>No paid jobs in this period.</p>'}
   <button class=sec id=o>Log out</button>`);
   $('#bk').onclick=()=>{tab='cash';draw()};
   $('#o').onclick=out;
+  document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{earnView=b.dataset.v;drawEarn()});
+  if($('#df')){const ch=()=>{let a=$('#df').value,b=$('#dt').value;if(!a||!b)return;if(a>b)[a,b]=[b,a];eFrom=a;eTo=b;drawEarn()};$('#df').onchange=ch;$('#dt').onchange=ch}
 }
 async function act(a,id){
   const j=jobs.find(x=>x.id===id);
