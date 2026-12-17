@@ -55,6 +55,23 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 let sb,user,shop,tab='cash',jobs=[],earn=[],refunds=[],earnErr='',earnView='day',eFrom='',eTo='';
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.dip=e;const b=$('#ins');if(b)b.style.display='block'});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+let alertsOn=localStorage.getItem('alerts')!=='0',seen=null,ac=null,wl=null,awake=localStorage.getItem('awake')==='1';
+const AC=window.AudioContext||window.webkitAudioContext;
+document.addEventListener('click',()=>{try{if(!ac&&AC)ac=new AC();if(ac&&ac.resume)ac.resume()}catch(e){}});
+function beep(){try{if(!ac)return;[0,.22].forEach((t,i)=>{const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime+t;o.frequency.value=i?1175:880;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(.35,n+.02);g.gain.exponentialRampToValueAtTime(.0001,n+.2);o.start(n);o.stop(n+.22)})}catch(e){}}
+function toast(msg,go){let b=document.getElementById('toast');if(!b){b=document.createElement('div');b.id='toast';b.style.cssText='position:fixed;left:12px;right:12px;top:12px;z-index:50;padding:14px 16px;border-radius:16px;color:#fff;font-weight:700;background:linear-gradient(135deg,var(--g1),var(--g2));box-shadow:0 10px 30px rgba(0,0,0,.35);cursor:pointer;max-width:496px;margin:0 auto';document.body.appendChild(b)}
+  b.textContent=msg;b.style.display='block';b.onclick=()=>{b.style.display='none';if(go){tab=go;draw()}};clearTimeout(b.t);b.t=setTimeout(()=>b.style.display='none',7000)}
+function notify(msg,go){if(!alertsOn)return;toast('🔔 '+msg,go);beep();try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}
+  try{if(window.Notification&&Notification.permission==='granted'&&navigator.serviceWorker)navigator.serviceWorker.ready.then(r=>r.showNotification('PrintEasy Shop',{body:msg,icon:'merchant-192.png',tag:'job',renotify:true}))}catch(e){}}
+function checkNew(){
+  const items=[];jobs.forEach(j=>{if(j.status==='queued')items.push([j.id+':q','New job #'+j.queue_no+' in the queue','queue']);else if(j.payment_status==='cash_requested')items.push([j.id+':c','Cash payment request #'+j.queue_no+' · ₹'+j.amount,'cash'])});
+  const n=jobs.filter(F.queue).length+jobs.filter(F.cash).length;document.title=(n?'('+n+') ':'')+'PrintEasy Shop';
+  if(seen===null){seen=new Set(items.map(i=>i[0]));return}
+  const fresh=items.filter(i=>!seen.has(i[0]));fresh.forEach(i=>seen.add(i[0]));
+  if(fresh.length)notify(fresh.length>1?fresh.length+' new updates in your shop':fresh[0][1],fresh[0][2]);
+}
+async function keepAwake(){try{if(awake&&'wakeLock' in navigator&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}else if(!awake&&wl){await wl.release();wl=null}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')keepAwake()});
 function init(){
   const u=localStorage.getItem('sbUrl'),k=localStorage.getItem('sbKey');
   if(!u||!k)return setup();
@@ -75,12 +92,13 @@ async function start(){
   shop=data&&data[0];
   if(!shop)return view('<h1>No shop</h1><p class=mut>This account has no merchant row. Run the merchant SQL in Supabase.</p><button class=sec id=o>Log out</button>'),$('#o').onclick=out;
   sb.channel('jobs').on('postgres_changes',{event:'*',schema:'public',table:'print_jobs'},load).subscribe();
-  setInterval(load,8000);load();
+  setInterval(load,8000);load();keepAwake();
 }
 const out=async()=>{await sb.auth.signOut();location.reload()};
 async function load(){
   const{data}=await sb.from('print_jobs').select('*,documents(name,storage_path,deleted_at)').eq('merchant_id',shop.id).order('queue_no',{ascending:false}).limit(100);
   jobs=data||[];
+  checkNew();
   if(tab==='earn')await loadEarn();
   draw();
 }
@@ -118,8 +136,16 @@ function drawSet(){
   <label class=mut>Black &amp; white price per page (₹)</label><input id=sp type=number inputmode=decimal step=0.5 min=0.5 max=500 value="${shop.price_per_page}">
   <label class=mut>Color price per page (₹)</label><input id=sc type=number inputmode=decimal step=0.5 min=0.5 max=500 value="${shop.price_color}">
   <div class=mut>New jobs use the new price. Jobs already created keep their old amount.</div></div>
-  <div class=err id=er></div><div id=ok class=mut></div><button id=sv>Save changes</button>`);
+  <div class=err id=er></div><div id=ok class=mut></div><button id=sv>Save changes</button>
+  <div class=card><div class=row><b>🔔 New-job alerts</b><span class=tag>${alertsOn?'on':'off'}</span></div>
+  <div class=mut>Sound, vibration and a banner when a job enters the queue or a customer asks to pay cash. Works while the shop app is open.</div>
+  <button class=sec id=al>${alertsOn?'Turn alerts off':'Turn alerts on'}</button><button class=sec id=nt>Allow phone notifications</button>
+  <button class=sec id=aw>${awake?'Keep screen on: ON':'Keep screen on: OFF'}</button><button class=sec id=ts>Test alert</button></div>`);
   $('#bk').onclick=()=>{tab='cash';draw()};
+  $('#al').onclick=()=>{alertsOn=!alertsOn;localStorage.setItem('alerts',alertsOn?'1':'0');drawSet()};
+  $('#aw').onclick=()=>{awake=!awake;localStorage.setItem('awake',awake?'1':'0');keepAwake();drawSet()};
+  $('#ts').onclick=()=>notify('Test alert – sound and vibration work!');
+  $('#nt').onclick=async()=>{$('#ok').textContent=window.Notification?(await Notification.requestPermission()==='granted'?'Phone notifications allowed ✅':'Blocked – allow them in Chrome site settings'):'Notifications are not supported here'};
   $('#sv').onclick=async()=>{
     const name=$('#sn').value.trim(),price=parseFloat($('#sp').value),pc=parseFloat($('#sc').value);
     $('#ok').textContent='';
