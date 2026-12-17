@@ -112,11 +112,15 @@ async function verify(){
   S.shops=shops;S.shop=S.shop&&shops.find(x=>x.id===S.shop.id)||shops[0];
   view(`<h1>Verify document</h1><div class=prev id=pv>Loading preview…</div>
   <div class=card><b>${esc(S.name)}</b><div class=mut>${S.pages} page(s)</div></div>
-  <h2>PRINT SHOP</h2><select id=sh>${shops.map(x=>`<option value="${x.id}" ${x.id===S.shop.id?'selected':''}>${esc(x.shop_name)} (₹${x.price_per_page}/page)</option>`).join('')}</select>
+  <h2>PRINT SHOP</h2><select id=sh>${shops.map(x=>`<option value="${x.id}" ${x.id===S.shop.id?'selected':''}>${esc(x.shop_name)}</option>`).join('')}</select>
+  <h2>PRINT TYPE</h2><div style="display:flex;gap:8px"><button id=bw></button><button id=cl></button></div>
   <h2>COPIES</h2><div class=step><button id=m>−</button><b id=c>${S.copies}</b><button id=a>＋</button></div>
   <div class=amt id=t></div><div class=err id=er></div>
   <button id=go>✔ Verified – send to shop</button><button class=sec id=bk>Cancel</button>`);
-  const upd=()=>{$('#c').textContent=S.copies;$('#t').textContent='₹'+(S.pages*S.copies*S.shop.price_per_page).toFixed(2)};upd();
+  S.color=!!S.color;
+  const upd=()=>{$('#c').textContent=S.copies;$('#bw').textContent='⚫ B&W · ₹'+S.shop.price_per_page+'/pg';$('#cl').textContent='🎨 Color · ₹'+S.shop.price_color+'/pg';$('#bw').className=S.color?'sec':'';$('#cl').className=S.color?'':'sec';$('#t').textContent='₹'+(S.pages*S.copies*(S.color?S.shop.price_color:S.shop.price_per_page)).toFixed(2)};upd();
+  $('#bw').onclick=()=>{S.color=false;upd()};
+  $('#cl').onclick=()=>{S.color=true;upd()};
   $('#m').onclick=()=>{if(S.copies>1){S.copies--;upd()}};
   $('#a').onclick=()=>{if(S.copies<100){S.copies++;upd()}};
   $('#sh').onchange=e=>{S.shop=shops.find(x=>x.id===e.target.value);upd()};
@@ -137,9 +141,9 @@ async function send(){
     if(ins.error)return fail(ins.error);
     row=ins.data;
   }
-  const j=await sb.from('print_jobs').insert({user_id:user.id,document_id:row.id,merchant_id:S.shop.id,copies:S.copies}).select().single();
+  const j=await sb.from('print_jobs').insert({user_id:user.id,document_id:row.id,merchant_id:S.shop.id,copies:S.copies,color:!!S.color}).select().single();
   if(j.error)return fail(j.error);
-  view(`<h1>✅ Sent to shop</h1><div class=card><b>${esc(S.name)}</b><div class=mut>${S.copies} copies · ${j.data.pages} page(s)</div>
+  view(`<h1>✅ Sent to shop</h1><div class=card><b>${esc(S.name)}</b><div class=mut>${S.copies} copies · ${j.data.pages} page(s) · ${j.data.color?'🎨 Color':'⚫ B&W'}</div>
   <div class=amt>₹${j.data.amount}</div></div><button id=pay>Choose payment</button><button class=sec id=h>Back to home</button>`);
   $('#h').onclick=home;$('#pay').onclick=()=>jobView(j.data.id);
 }
@@ -163,7 +167,7 @@ async function jobView(id){
   else body=`<div class=card>✅ Payment confirmed</div><button id=pr>🖨️ Print now</button><div class=mut>Paid jobs can't be cancelled here. Ask the shop.</div>`;
   if(st==='created'&&['unpaid','cash_requested','cash_approved'].includes(ps))extra=`<button class=sec id=cx>Cancel this job</button>`;
   if(['done','failed','cancelled'].includes(st))extra=`<button class=sec id=rm>Remove from my list</button>`;
-  view(`<h1>Print job</h1><div class=card><b>${esc(j.documents?j.documents.name:'')}</b><div class=mut>${j.copies} copies · ${j.pages} page(s)</div><div class=amt>₹${j.amount}</div></div>${body}${extra}<div class=err id=er></div><button class=sec id=h>Back</button>`);
+  view(`<h1>Print job</h1><div class=card><b>${esc(j.documents?j.documents.name:'')}</b><div class=mut>${j.copies} copies · ${j.pages} page(s) · ${j.color?'🎨 Color':'⚫ B&W'}</div><div class=amt>₹${j.amount}</div></div>${body}${extra}<div class=err id=er></div><button class=sec id=h>Back</button>`);
   const run=async p=>{const{error}=await p;error?$('#er').textContent=error.message:jobView(id)};
   $('#h').onclick=home;
   if($('#ca'))$('#ca').onclick=()=>run(sb.rpc('request_cash',{p_job:id}));

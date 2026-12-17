@@ -77,7 +77,7 @@ function draw(){
   const list=jobs.filter(F[tab]).map(j=>{
     const exp=j.cash_code_expires_at&&new Date(j.cash_code_expires_at)<now;
     return `<div class=card><div class=row><b>#${j.queue_no} ${esc(j.documents?j.documents.name:'')}</b><span class=tag>${j.status==='cancelled'?'cancelled':j.payment_status==='paid'?j.status:j.payment_status}</span></div>
-    <div class=mut>${j.copies} copies · ${j.pages} page(s) · ₹${j.amount} · ${new Date(j.created_at).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</div>
+    <div class=mut>${j.copies} copies · ${j.pages} page(s) · ${j.color?'🎨 Color':'⚫ B&W'} · ₹${j.amount} · ${new Date(j.created_at).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</div>
     ${j.payment_status==='cash_requested'||(j.payment_status==='cash_approved'&&exp)?`<button data-a=ap data-id="${j.id}">💵 Cash received – ${exp?'new code':'get code'}</button>`:''}
     ${j.payment_status==='cash_approved'&&j.cash_code&&!exp?`<div class=code>${j.cash_code}</div><div class=mut style="text-align:center">Show this to the customer · valid 10 min</div>`:''}
     <button class=sec data-a=vw data-id="${j.id}">View file</button></div>`}).join('');
@@ -93,17 +93,18 @@ function draw(){
 function drawSet(){
   view(`<div class=row><h1>⚙️ Shop settings</h1><button class=sec id=bk style="width:auto;margin:0;padding:8px 12px;font-size:14px">← Jobs</button></div>
   <div class=card><label class=mut>Shop name</label><input id=sn value="${esc(shop.shop_name)}" maxlength=60>
-  <label class=mut>Price per page (₹)</label><input id=sp type=number inputmode=decimal step=0.5 min=0.5 max=500 value="${shop.price_per_page}">
+  <label class=mut>Black &amp; white price per page (₹)</label><input id=sp type=number inputmode=decimal step=0.5 min=0.5 max=500 value="${shop.price_per_page}">
+  <label class=mut>Color price per page (₹)</label><input id=sc type=number inputmode=decimal step=0.5 min=0.5 max=500 value="${shop.price_color}">
   <div class=mut>New jobs use the new price. Jobs already created keep their old amount.</div></div>
   <div class=err id=er></div><div id=ok class=mut></div><button id=sv>Save changes</button>`);
   $('#bk').onclick=()=>{tab='cash';draw()};
   $('#sv').onclick=async()=>{
-    const name=$('#sn').value.trim(),price=parseFloat($('#sp').value);
+    const name=$('#sn').value.trim(),price=parseFloat($('#sp').value),pc=parseFloat($('#sc').value);
     $('#ok').textContent='';
     if(!name)return $('#er').textContent='Enter a shop name';
-    if(!(price>=0.5&&price<=500))return $('#er').textContent='Price must be between ₹0.5 and ₹500';
+    if(!(price>=0.5&&price<=500)||!(pc>=0.5&&pc<=500))return $('#er').textContent='Prices must be between ₹0.5 and ₹500';
     $('#er').textContent='';
-    const{data,error}=await sb.from('merchants').update({shop_name:name,price_per_page:price}).eq('id',shop.id).select().single();
+    const{data,error}=await sb.from('merchants').update({shop_name:name,price_per_page:price,price_color:pc}).eq('id',shop.id).select().single();
     if(error)return $('#er').textContent=error.message;
     shop=data;$('#ok').textContent='Saved ✅';
   };
