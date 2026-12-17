@@ -31,7 +31,7 @@ button.sec{background:transparent;color:var(--pri);border:1px solid var(--bd)}
 <script>
 const $=s=>document.querySelector(s),app=$('#app'),view=h=>app.innerHTML=h;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let sb,user,shop,tab='cash',jobs=[],earn=[],earnErr='';
+let sb,user,shop,tab='cash',jobs=[],earn=[],refunds=[],earnErr='';
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.dip=e;const b=$('#ins');if(b)b.style.display='block'});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 function init(){
@@ -64,8 +64,8 @@ async function load(){
   draw();
 }
 async function loadEarn(){
-  const{data,error}=await sb.from('print_jobs').select('amount,pages,copies,payment_type,paid_at').eq('merchant_id',shop.id).eq('payment_status','paid').order('paid_at',{ascending:false}).limit(5000);
-  earn=data||[];earnErr=error?error.message:'';
+  const{data,error}=await sb.from('print_jobs').select('amount,pages,copies,payment_type,paid_at,payment_status').eq('merchant_id',shop.id).in('payment_status',['paid','refunded']).order('paid_at',{ascending:false}).limit(5000);
+  const rows=data||[];earn=rows.filter(r=>r.payment_status==='paid');refunds=rows.filter(r=>r.payment_status==='refunded');earnErr=error?error.message:'';
 }
 const F={cash:j=>['cash_requested','cash_approved'].includes(j.payment_status)&&j.status==='created',queue:j=>['queued','printing'].includes(j.status),all:()=>true};
 const T={cash:'💵 Cash',queue:'🖨️ Queue',all:'All'};
@@ -74,13 +74,14 @@ function draw(){
   if(tab==='earn')return drawEarn();
   const tabs=Object.keys(T).map(k=>`<button class="${k===tab?'':'sec'}" data-t="${k}">${T[k]} (${jobs.filter(F[k]).length})</button>`).join('');
   const now=Date.now();
-  const list=jobs.filter(F[tab]).map(j=>{
+  const list=(tab==='queue'?jobs.filter(F.queue).sort((a,b)=>new Date(a.queued_at)-new Date(b.queued_at)):jobs.filter(F[tab])).map(j=>{
     const exp=j.cash_code_expires_at&&new Date(j.cash_code_expires_at)<now;
-    return `<div class=card><div class=row><b>#${j.queue_no} ${esc(j.documents?j.documents.name:'')}</b><span class=tag>${j.status==='cancelled'?'cancelled':j.payment_status==='paid'?j.status:j.payment_status}</span></div>
+    return `<div class=card><div class=row><b>#${j.queue_no} ${esc(j.documents?j.documents.name:'')}</b><span class=tag>${j.payment_status==='refunded'?'refunded':j.status==='cancelled'?'cancelled':j.payment_status==='paid'?j.status:j.payment_status}</span></div>
     <div class=mut>${j.copies} copies · ${j.pages} page(s) · ${j.color?'🎨 Color':'⚫ B&W'} · ₹${j.amount} · ${new Date(j.created_at).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</div>
     ${j.payment_status==='cash_requested'||(j.payment_status==='cash_approved'&&exp)?`<button data-a=ap data-id="${j.id}">💵 Cash received – ${exp?'new code':'get code'}</button>`:''}
     ${j.payment_status==='cash_approved'&&j.cash_code&&!exp?`<div class=code>${j.cash_code}</div><div class=mut style="text-align:center">Show this to the customer · valid 10 min</div>`:''}
-    <button class=sec data-a=vw data-id="${j.id}">View file</button></div>`}).join('');
+    <button class=sec data-a=vw data-id="${j.id}">📄 Open file to print</button>
+    ${j.status==='queued'||j.status==='printing'?`<button data-a=pr data-id="${j.id}">✅ Mark printed</button><button class=sec data-a=rf data-id="${j.id}" style="color:#d93025">❌ Can't print – cancel &amp; refund</button>`:''}</div>`}).join('');
   view(`<div class=row><h1>🏪 ${esc(shop.shop_name)}</h1><button class=sec id=earn style="width:auto;margin:0;padding:8px 12px;font-size:14px">💰 Earnings</button></div><div class=tabs>${tabs}</div>${list||'<p class=mut>Nothing here.</p>'}<button class=sec id=set>⚙️ Shop settings</button><button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
   $('#o').onclick=out;
   $('#set').onclick=()=>{tab='set';drawSet()};
@@ -125,7 +126,7 @@ function drawEarn(){
   view(`<div class=row><h1>💰 Earnings</h1><button class=sec id=bk style="width:auto;margin:0;padding:8px 12px;font-size:14px">← Jobs</button></div>
   <div style="display:flex;flex-wrap:wrap;gap:8px">${stat('Today',today)}${stat('Last 7 days',week)}${stat('This month',month)}${stat('All time',all)}</div>
   <div class=card><div class=row><span class=mut>Cash</span><b>${money(cash)}</b></div><div class=row><span class=mut>Online</span><b>${money(online)}</b></div>
-  <div class=row><span class=mut>Paid jobs</span><b>${earn.length}</b></div><div class=row><span class=mut>Pages (paid jobs)</span><b>${pages}</b></div></div>
+  <div class=row><span class=mut>Refunded (cash)</span><b>${money(refunds.reduce((a,r)=>a+Number(r.amount),0))}</b></div><div class=row><span class=mut>Paid jobs</span><b>${earn.length}</b></div><div class=row><span class=mut>Pages (paid jobs)</span><b>${pages}</b></div></div>
   <h2 style="font-size:15px;color:var(--mut);margin:18px 0 6px">DAILY HISTORY</h2>
   ${days.map(k=>`<div class="card row"><div><b>${new Date(k+'T00:00').toLocaleDateString([], {weekday:'short',day:'2-digit',month:'short'})}</b><div class=mut>${by[k].n} job(s) · ${by[k].p} page(s)</div></div><b>${money(by[k].a)}</b></div>`).join('')||'<p class=mut>No paid jobs yet.</p>'}
   <button class=sec id=o>Log out</button>`);
@@ -135,6 +136,8 @@ function drawEarn(){
 async function act(a,id){
   const j=jobs.find(x=>x.id===id);
   if(a==='ap'){const{error}=await sb.rpc('approve_cash',{p_job:id});if(error)alert(error.message);load()}
+  if(a==='pr'){if(!confirm('Mark #'+j.queue_no+' as printed?'))return;const{error}=await sb.rpc('mark_printed',{p_job:id});if(error)alert(error.message);load()}
+  if(a==='rf'){if(!confirm('Cancel #'+j.queue_no+' and give ₹'+j.amount+' back to the customer in cash? Hand over the cash first, then tap OK.'))return;const{error}=await sb.rpc('cancel_refund',{p_job:id,p_note:null});if(error)alert(error.message);load()}
   if(a==='vw'){if(j.documents.deleted_at)return alert('This file was auto-deleted after the retention period.');const{data,error}=await sb.storage.from('documents').createSignedUrl(j.documents.storage_path,120);
     error?alert(error.message):window.open(data.signedUrl,'_blank')}
 }

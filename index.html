@@ -90,7 +90,7 @@ async function home(){
   document.querySelectorAll('#docs button[data-d]').forEach(b=>b.onclick=()=>delDoc(b.dataset.d));
   const{data:j}=await sb.from('print_jobs').select('*,documents(name)').eq('user_hidden',false).order('created_at',{ascending:false}).limit(10);
   $('#jobs').innerHTML=(j||[]).map(x=>`<div class="card row" data-j="${x.id}" style="cursor:pointer"><div><b>${esc(x.documents?x.documents.name:'')}</b>
-    <div class=mut>${x.copies} copies · ₹${x.amount}</div></div><span class=tag>${x.status==='cancelled'?'cancelled':x.payment_status==='paid'?x.status:x.payment_status}</span></div>`).join('')||'No jobs yet.';
+    <div class=mut>${x.copies} copies · ₹${x.amount}</div></div><span class=tag>${x.payment_status==='refunded'?'refunded':x.status==='cancelled'?'cancelled':x.payment_status==='paid'?x.status:x.payment_status}</span></div>`).join('')||'No jobs yet.';
   document.querySelectorAll('#jobs [data-j]').forEach(c=>c.onclick=()=>jobView(c.dataset.j));
 }
 async function pick(file){
@@ -159,8 +159,11 @@ async function jobView(id){
   const{data:j,error}=await sb.from('print_jobs').select('*,documents(name)').eq('id',id).single();
   if(error)return alert(error.message);
   const ps=j.payment_status,st=j.status;let body='',extra='';
-  if(st==='cancelled')body=`<div class=card>🚫 This job was cancelled.</div>`;
-  else if(['queued','printing','done','failed'].includes(st))body=`<div class=card>Status: <b>${st}</b></div>`;
+  if(st==='cancelled')body=ps==='refunded'?`<div class=card>🚫 The shop could not print this job. Your ₹${j.amount} was refunded in cash.</div>`:`<div class=card>🚫 This job was cancelled.</div>`;
+  else if(st==='queued')body=`<div class=card>⏳ Waiting in the shop's print queue. The shop prints it by hand.</div>`;
+  else if(st==='printing')body=`<div class=card>🖨️ Being printed now.</div>`;
+  else if(st==='done')body=`<div class=card>✅ Printed. Please collect your pages from the shop.</div>`;
+  else if(st==='failed')body=`<div class=card>Status: <b>failed</b>. Please ask the shop.</div>`;
   else if(ps==='unpaid')body=`<button disabled style="opacity:.5">💳 Pay online (coming soon)</button><button id=ca>💵 Pay by cash</button>`;
   else if(ps==='cash_requested')body=`<div class=card>⏳ Waiting for the shop to confirm your cash payment…</div>`;
   else if(ps==='cash_approved')body=`<div class=card>Shop confirmed your cash. Enter the 6-digit code they show you.</div><input id=cd inputmode=numeric maxlength=6 placeholder="6-digit code"><button id=cf>Confirm code</button>`;
