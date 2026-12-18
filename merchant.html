@@ -53,7 +53,7 @@ label.btn{padding:30px 16px;font-size:18px;border-radius:22px;background:linear-
 const $=s=>document.querySelector(s),app=$('#app'),view=h=>app.innerHTML=h;
 const tg=s=>`<span class="tag t-${s}">${String(s).replace('_',' ')}</span>`;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let sb,user,shop,tab='cash',jobs=[],earn=[],refunds=[],earnErr='',earnView='day',eFrom='',eTo='';
+let sb,user,shop,tab='cash',jobs=[],earn=[],refunds=[],earnErr='',earnView='day',eFrom='',eTo='',sEarn=[],stErr='',eAll=false;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.dip=e;const b=$('#ins');if(b)b.style.display='block'});
 if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!window.__rl){window.__rl=1;const t=document.createElement('div');t.textContent='✨ Updating to the latest version…';t.style.cssText='position:fixed;left:12px;right:12px;top:12px;z-index:99;padding:14px;border-radius:16px;color:#fff;font-weight:700;text-align:center;background:linear-gradient(135deg,var(--g1),var(--g2))';document.body.appendChild(t);setTimeout(()=>location.reload(),900)}});
@@ -118,8 +118,11 @@ async function load(){
   draw();
 }
 async function loadEarn(){
-  const{data,error}=await sb.from('print_jobs').select('amount,pages,copies,payment_type,paid_at,payment_status,color').eq('merchant_id',shop.id).in('payment_status',['paid','refunded']).order('paid_at',{ascending:false}).limit(5000);
-  const rows=data||[];earn=rows.filter(r=>r.payment_status==='paid');refunds=rows.filter(r=>r.payment_status==='refunded');earnErr=error?error.message:'';
+  const[a,b]=await Promise.all([
+    sb.from('print_jobs').select('amount,pages,copies,payment_type,paid_at,payment_status,color,queue_no,customer_name,documents(name)').eq('merchant_id',shop.id).in('payment_status',['paid','refunded']).order('paid_at',{ascending:false}).limit(5000),
+    sb.from('stamp_orders').select('order_no,doc_type,customer_name,denomination,service_fee,drafting_fee,delivery_fee,total,fulfillment,completed_at').eq('merchant_id',shop.id).eq('status','completed').order('completed_at',{ascending:false}).limit(3000)]);
+  const rows=a.data||[];earn=rows.filter(r=>r.payment_status==='paid');refunds=rows.filter(r=>r.payment_status==='refunded');
+  sEarn=(b.data||[]).filter(r=>r.completed_at);earnErr=a.error?a.error.message:'';stErr=b.error?b.error.message:'';
 }
 const F={cash:j=>['cash_requested','cash_approved'].includes(j.payment_status)&&j.status==='created',queue:j=>['queued','printing'].includes(j.status),all:()=>true};
 const T={cash:'💵 Cash',queue:'🖨️ Queue',all:'All'};
@@ -180,51 +183,56 @@ const ymd=d=>{const x=new Date(d);return x.getFullYear()+'-'+pad(x.getMonth()+1)
 const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const wkStart=d=>{const x=new Date(d);x.setHours(0,0,0,0);return ymd(addDays(x,-((x.getDay()+6)%7)))};
 const dLab=k=>new Date(k+'T00:00').toLocaleDateString([], {weekday:'short',day:'2-digit',month:'short'});
+function csvDl(R,range){
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows=[['Date','Type','Order no','Customer','Item','Details','Pages','Your earning (Rs)','Stamp duty collected (Rs)','Total paid (Rs)','Payment / delivery']];
+  R.forEach(i=>rows.push([new Date(i.t).toLocaleString(),i.k==='p'?(i.col?'Print - Color':'Print - B&W'):'Stamp & legal',i.no,i.who,i.name,i.k==='p'?i.r.pages+' x '+i.r.copies:'service '+i.svc+'; drafting '+i.dr+'; delivery '+i.dl,i.k==='p'?i.pg:'',i.inc,i.duty,i.tot,i.k==='p'?i.pm:i.ful]));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='earnings-'+range.replace(/[^\w]+/g,'-')+'.csv';document.body.appendChild(a);a.click();a.remove();
+}
 function drawEarn(){
-  if(earnErr)return view(`<h1>💰 Earnings</h1><div class=card><div class=err>${esc(earnErr)}</div><p class=mut>Run the earnings SQL (04_earnings.sql) and 06/07 SQL in Supabase first.</p></div><button class=sec id=bk>← Back to jobs</button>`),$('#bk').onclick=()=>{tab='cash';draw()};
-  const now=new Date(),todayY=ymd(now);
+  if(earnErr)return view(`<h1>💰 Earnings</h1><div class=card><div class=err>${esc(earnErr)}</div><p class=mut>Run the earnings SQL in Supabase first.</p></div><button class=sec id=bk>← Back to jobs</button>`),$('#bk').onclick=()=>{tab='cash';draw()};
+  const now=new Date(),todayY=ymd(now),lbl=t=>((DT.find(x=>x[0]===t)||[])[2])||t;
   if(!eFrom){eFrom=ymd(new Date(now.getFullYear(),now.getMonth(),1));eTo=todayY}
-  const sumA=f=>earn.filter(f).reduce((a,r)=>a+Number(r.amount),0);
+  const items=[...earn.map(r=>({k:'p',t:r.paid_at,no:r.queue_no,who:r.customer_name,name:(r.documents&&r.documents.name)||'Document',pg:r.pages*r.copies,col:!!r.color,inc:+r.amount,duty:0,tot:+r.amount,pm:r.payment_type||'cash',r})),
+    ...sEarn.map(o=>({k:'s',t:o.completed_at,no:o.order_no,who:o.customer_name,name:lbl(o.doc_type),type:o.doc_type,svc:+o.service_fee,dr:+o.drafting_fee,dl:+o.delivery_fee,duty:+o.denomination,inc:(+o.service_fee)+(+o.drafting_fee)+(+o.delivery_fee),tot:+o.total,ful:o.fulfillment}))].sort((a,b)=>new Date(b.t)-new Date(a.t));
   const wk=addDays(now,-6);wk.setHours(0,0,0,0);
-  const cToday=sumA(r=>ymd(r.paid_at)===todayY),cWeek=sumA(r=>new Date(r.paid_at)>=wk),
-    cMonth=sumA(r=>{const d=new Date(r.paid_at);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear()}),cAll=sumA(()=>true);
+  const sum=f=>items.filter(f).reduce((a,i)=>a+i.inc,0);
   const stat=(l,v)=>`<div class=card style="flex:1 1 45%;margin:0;text-align:center"><div class=mut>${l}</div><div style="font-size:24px;font-weight:700">${money(v)}</div></div>`;
-  // report range
   let fromY,toY=todayY;
-  if(earnView==='day')fromY=ymd(addDays(now,-29));
-  else if(earnView==='week')fromY=wkStart(addDays(now,-77));
-  else if(earnView==='month')fromY=ymd(new Date(now.getFullYear(),now.getMonth()-11,1));
-  else{fromY=eFrom;toY=eTo}
-  const inR=r=>{const y=ymd(r.paid_at);return y>=fromY&&y<=toY};
-  const R=earn.filter(inR),RF=refunds.filter(inR);
-  const keyOf=r=>earnView==='week'?wkStart(r.paid_at):earnView==='month'?ymd(r.paid_at).slice(0,7):ymd(r.paid_at);
-  const blank=()=>({bp:0,ba:0,bj:0,cp:0,ca:0,cj:0});
-  const add=(o,r)=>{const p=r.pages*r.copies,a=Number(r.amount);if(r.color){o.cp+=p;o.ca+=a;o.cj++}else{o.bp+=p;o.ba+=a;o.bj++}};
-  const T=blank(),by={};
-  R.forEach(r=>{add(T,r);const k=keyOf(r);add(by[k]||(by[k]=blank()),r)});
+  if(earnView==='day')fromY=ymd(addDays(now,-29));else if(earnView==='week')fromY=wkStart(addDays(now,-77));else if(earnView==='month')fromY=ymd(new Date(now.getFullYear(),now.getMonth()-11,1));else{fromY=eFrom;toY=eTo}
+  const inY=t=>{const y=ymd(t);return y>=fromY&&y<=toY};
+  const R=items.filter(i=>inY(i.t)),RF=refunds.filter(r=>inY(r.paid_at));
+  const keyOf=i=>earnView==='week'?wkStart(i.t):earnView==='month'?ymd(i.t).slice(0,7):ymd(i.t);
+  const blank=()=>({bp:0,ba:0,bj:0,cp:0,ca:0,cj:0,sj:0,sa:0});
+  const add=(o,i)=>{if(i.k==='p'){if(i.col){o.cp+=i.pg;o.ca+=i.inc;o.cj++}else{o.bp+=i.pg;o.ba+=i.inc;o.bj++}}else{o.sj++;o.sa+=i.inc}};
+  const T={...blank(),svc:0,dr:0,dl:0,duty:0},by={},ty={};
+  R.forEach(i=>{add(T,i);const k=keyOf(i);add(by[k]||(by[k]=blank()),i);if(i.k==='s'){T.svc+=i.svc;T.dr+=i.dr;T.dl+=i.dl;T.duty+=i.duty;const x=ty[i.type]||(ty[i.type]={n:0,f:0,d:0});x.n++;x.f+=i.inc;x.d+=i.duty}});
   const keys=Object.keys(by).sort().reverse();
   const label=k=>earnView==='month'?new Date(k+'-01T00:00').toLocaleDateString([], {month:'long',year:'numeric'}):earnView==='week'?dLab(k)+' – '+dLab(ymd(addDays(new Date(k+'T00:00'),6))):dLab(k);
-  const cashT=R.filter(r=>r.payment_type==='cash').reduce((a,r)=>a+Number(r.amount),0),onlineT=R.filter(r=>r.payment_type==='online').reduce((a,r)=>a+Number(r.amount),0);
-  const refT=RF.reduce((a,r)=>a+Number(r.amount),0);
+  const pr=R.filter(i=>i.k==='p'),cashT=pr.filter(i=>i.pm==='cash').reduce((a,i)=>a+i.inc,0),onlineT=pr.filter(i=>i.pm==='online').reduce((a,i)=>a+i.inc,0),refT=RF.reduce((a,r)=>a+Number(r.amount),0);
   const rangeLab=earnView==='custom'?dLab(fromY)+' – '+dLab(toY):{day:'Last 30 days',week:'Last 12 weeks',month:'Last 12 months'}[earnView];
   const seg=[['day','Daily'],['week','Weekly'],['month','Monthly'],['custom','Custom']].map(([v,l])=>`<button class="${earnView===v?'':'sec'}" data-v="${v}" style="margin:0;padding:10px 4px;font-size:14px">${l}</button>`).join('');
   const custom=earnView==='custom'?`<div style="display:flex;gap:8px;margin-top:8px"><div style="flex:1"><label class=mut>From</label><input type=date id=df value="${eFrom}" max="${todayY}"></div><div style="flex:1"><label class=mut>To</label><input type=date id=dt value="${eTo}" max="${todayY}"></div></div>`:'';
-  const line=(l,pg,jb,a)=>`<div class=row><span class=mut>${l} · ${pg} page(s) · ${jb} job(s)</span><b>${money(a)}</b></div>`;
+  const ln=(l,v,b)=>`<div class=row><span class="${b?'':'mut'}">${l}</span><b>${money(v)}</b></div>`;
+  const itm=i=>`<div class=card><div class=row><div><b>${i.k==='p'?'🖨️':'📜'} ${esc(i.name)}</b><div class=mut>#${i.no} · 👤 ${esc(i.who||'Customer')} · ${new Date(i.t).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</div></div><b>${money(i.inc)}</b></div><div class=mut style="margin-top:6px">${i.k==='p'?`${i.col?'🎨 Color':'⚫ B&amp;W'} · ${i.r.pages} page(s) × ${i.r.copies} copies = ${i.pg} pg · paid ${esc(i.pm)}`:`Stamp duty ₹${i.duty} (collected) · service ₹${i.svc}${i.dr?` · drafting ₹${i.dr}`:''}${i.dl?` · delivery ₹${i.dl}`:''} · ${esc(i.ful)} · customer paid ₹${i.tot}`}</div></div>`;
+  const shown=eAll?R:R.slice(0,40);
   view(`<div class=row><h1>💰 Earnings</h1><button class=sec id=bk style="width:auto;margin:0;padding:8px 12px;font-size:14px">← Jobs</button></div>
   <div class=mut style="margin-bottom:8px">Prices: ⚫ B&amp;W ${money(shop.price_per_page)}/page · 🎨 Color ${money(shop.price_color)}/page</div>
-  <div style="display:flex;flex-wrap:wrap;gap:8px">${stat('Today',cToday)}${stat('Last 7 days',cWeek)}${stat('This month',cMonth)}${stat('All time',cAll)}</div>
-  <h2 style="font-size:15px;color:var(--mut);margin:18px 0 8px">REPORT</h2>
-  <div style="display:flex;gap:6px">${seg}</div>${custom}
-  <div class=card><div class=row><b>${rangeLab}</b><b style="font-size:22px">${money(T.ba+T.ca)}</b></div>
-  ${line('⚫ Black &amp; white',T.bp,T.bj,T.ba)}${line('🎨 Color',T.cp,T.cj,T.ca)}
-  <div class=row><span class=mut>Cash</span><b>${money(cashT)}</b></div><div class=row><span class=mut>Online</span><b>${money(onlineT)}</b></div>
-  <div class=row><span class=mut>Refunded (cash)</span><b>${money(refT)}</b></div></div>
-  ${keys.map(k=>{const o=by[k];return `<div class=card><div class=row><b>${label(k)}</b><b>${money(o.ba+o.ca)}</b></div>
-  <div class=row><span class=mut>⚫ B&amp;W · ${o.bp} page(s) · ${o.bj} job(s)</span><span>${money(o.ba)}</span></div>
-  <div class=row><span class=mut>🎨 Color · ${o.cp} page(s) · ${o.cj} job(s)</span><span>${money(o.ca)}</span></div></div>`}).join('')||'<p class=mut>No paid jobs in this period.</p>'}
-  <button class=sec id=o>Log out</button>`);
-  $('#bk').onclick=()=>{tab='cash';draw()};
-  $('#o').onclick=out;
+  <div style="display:flex;flex-wrap:wrap;gap:8px">${stat('Today',sum(i=>ymd(i.t)===todayY))}${stat('Last 7 days',sum(i=>new Date(i.t)>=wk))}${stat('This month',sum(i=>{const d=new Date(i.t);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear()}))}${stat('All time',sum(()=>true))}</div>
+  <h2 style="font-size:15px;color:var(--mut);margin:18px 0 8px">REPORT</h2><div style="display:flex;gap:6px">${seg}</div>${custom}
+  <div class=card><div class=row><b>${rangeLab}</b><b style="font-size:24px">${money(T.ba+T.ca+T.sa)}</b></div><div class=mut>Total earnings (printing + stamp &amp; legal fees)</div></div>
+  <div class=card><b>🖨️ Printing</b><div style="height:6px"></div>
+  <div class=row><span class=mut>⚫ B&amp;W · ${T.bp} page(s) · ${T.bj} job(s)</span><b>${money(T.ba)}</b></div><div class=row><span class=mut>🎨 Color · ${T.cp} page(s) · ${T.cj} job(s)</span><b>${money(T.ca)}</b></div>
+  ${ln('Cash',cashT)}${ln('Online',onlineT)}${ln('Refunded (cash)',refT)}${ln('Printing total',T.ba+T.ca,1)}</div>
+  <div class=card><b>📜 Stamp &amp; legal</b><div style="height:6px"></div>
+  ${Object.keys(ty).map(t=>`<div class=row><span class=mut>${esc(lbl(t))} · ${ty[t].n} order(s)</span><b>${money(ty[t].f)}</b></div>`).join('')||'<div class=mut>No completed orders in this period.</div>'}
+  ${ln('Service fees',T.svc)}${ln('Drafting fees',T.dr)}${ln('Delivery fees',T.dl)}${ln('Your stamp &amp; legal earnings',T.sa,1)}
+  <div class=mut style="margin-top:6px">Stamp duty collected ${money(T.duty)} is passed on for the stamps and is not counted as earnings.</div>${stErr?`<div class=err>Stamp orders not loaded: ${esc(stErr)}</div>`:''}</div>
+  <h2 style="font-size:15px;color:var(--mut);margin:18px 0 6px">BY ${earnView==='week'?'WEEK':earnView==='month'?'MONTH':'DAY'}</h2>
+  ${keys.map(k=>{const o=by[k];return `<div class=card><div class=row><b>${label(k)}</b><b>${money(o.ba+o.ca+o.sa)}</b></div><div class=row><span class=mut>⚫ B&amp;W · ${o.bp} pg · ${o.bj} job(s)</span><span>${money(o.ba)}</span></div><div class=row><span class=mut>🎨 Color · ${o.cp} pg · ${o.cj} job(s)</span><span>${money(o.ca)}</span></div><div class=row><span class=mut>📜 Stamp &amp; legal · ${o.sj} order(s)</span><span>${money(o.sa)}</span></div></div>`}).join('')||'<p class=mut>No paid jobs in this period.</p>'}
+  <h2 style="font-size:15px;color:var(--mut);margin:18px 0 6px">ALL ITEMS (${R.length})</h2>${shown.map(itm).join('')||'<p class=mut>Nothing in this period.</p>'}
+  ${R.length>40?`<button class=sec id=all>${eAll?'Show fewer':'Show all '+R.length}</button>`:''}<button id=csv>⬇️ Download report (CSV)</button><button class=sec id=o>Log out</button>`);
+  $('#bk').onclick=()=>{tab='cash';draw()};$('#o').onclick=out;$('#csv').onclick=()=>csvDl(R,rangeLab);
+  if($('#all'))$('#all').onclick=()=>{eAll=!eAll;drawEarn()};
   document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{earnView=b.dataset.v;drawEarn()});
   if($('#df')){const ch=()=>{let a=$('#df').value,b=$('#dt').value;if(!a||!b)return;if(a>b)[a,b]=[b,a];eFrom=a;eTo=b;drawEarn()};$('#df').onchange=ch;$('#dt').onchange=ch}
 }
