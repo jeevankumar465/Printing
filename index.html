@@ -258,16 +258,17 @@ async function stampForm(n){
   if(n===1){
     if(!ST.shops){const{data}=await sb.from('merchants').select('*');ST.shops=data||[]}
     if(!ST.shops.length)return alert('No vendor available yet.');
+    if(ST.editId&&!ST.shop)ST.shop=ST.shops.find(x=>x.id===ST.shopId)||ST.shops[0];
     const sh=ST.shop||ST.shops[0];
     view(`<div class=row><h1>${t[1]} ${t[2]}</h1>${bk()}</div><div class=mut>Step 1 of 3 · e-Stamp details</div>
-    <label class=mut>Vendor</label><select data-s=t data-k=shopId>${ST.shops.map(x=>`<option value="${x.id}" ${x.id===sh.id?'selected':''}>${esc(x.shop_name)}</option>`).join('')}</select>
+    <label class=mut>Vendor</label><select data-s=t data-k=shopId ${ST.editId?'disabled':''}>${ST.shops.map(x=>`<option value="${x.id}" ${x.id===sh.id?'selected':''}>${esc(x.shop_name)}</option>`).join('')}</select>
     <label class=mut>State</label><select data-s=t data-k=state>${STATES.map(x=>`<option ${ST.state===x?'selected':''}>${x}</option>`).join('')}</select>
     <label class=mut>Stamp duty (₹) – pick or type</label><input data-s=t data-k=denomination type=number inputmode=numeric list=dn value="${ST.denomination||100}"><datalist id=dn>${DEN.map(x=>`<option value=${x}>`).join('')}</datalist>
     ${fld('t','purpose','Document purpose / article',null,ST.purpose||t[2])}${fld('t','pname','Purchaser name',null,ST.pname||me.name)}${fld('t','pmob','Purchaser mobile (10 digits)','tel',ST.pmob)}
     ${fld('t','first','First party (e.g. Landlord / Principal)',null,ST.first)}${fld('t','second','Second party (e.g. Tenant / Agent)'+(noSecond?' – optional':''),null,ST.second)}${fld('t','consid','Consideration price (₹)','number',ST.consid||0)}
     ${canDraft?`<label class=mut>Service</label>${seg([['0','Stamp only'],['1','Stamp + drafting']],ST.drafting?'1':'0','data-m')}`:''}
     <div class=err id=er></div><button id=nx>Next →</button>`);
-    $('#bk').onclick=stampHome;
+    $('#bk').onclick=ST.editId?stampOrders:stampHome;
     document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{grab();ST.drafting=b.dataset.m==='1';stampForm(1)});
     $('#nx').onclick=()=>{grab();ST.shop=ST.shops.find(x=>x.id===ST.shopId)||ST.shops[0];
       const bad=!ST.pname||!/^[0-9]{10}$/.test(ST.pmob||'')?'Enter purchaser name and a 10-digit mobile':!ST.first?'Enter the first party name':(!noSecond&&!ST.second)?'Enter the second party name':!(+ST.denomination>=10&&+ST.denomination<=100000)?'Stamp duty must be ₹10 – ₹100000':'';
@@ -284,13 +285,14 @@ async function stampForm(n){
     <div class=card><div class=row><span class=mut>Document</span><b>${t[2]}</b></div><div class=row><span class=mut>State</span><b>${esc(ST.state||STATES[0])}</b></div><div class=row><span class=mut>First party</span><b>${esc(ST.first)}</b></div><div class=row><span class=mut>Second party</span><b>${esc(ST.second||'—')}</b></div><div class=row><span class=mut>Vendor</span><b>${esc(sh.shop_name)}</b></div></div>
     <h2>DELIVERY</h2>${seg([['digital','Digital copy'],['pickup','Store pickup'],['home','Home delivery']],ST.ful,'data-f')}
     <div class=card><div class=row><span class=mut>Stamp duty</span><b>₹${den}</b></div><div class=row><span class=mut>Vendor service fee</span><b>₹${sh.service_fee}</b></div>${dr?`<div class=row><span class=mut>Drafting fee</span><b>₹${dr}</b></div>`:''}${dl?`<div class=row><span class=mut>Delivery fee</span><b>₹${dl}</b></div>`:''}<div class=row style="margin-top:10px"><b>Total</b><b style="font-size:22px">₹${total}</b></div><div class=mut>Pay the vendor in cash / UPI at pickup or delivery.</div></div>
-    <div class=err id=er></div><button id=go>✔ Place order</button>`);
+    <div class=err id=er></div><button id=go>${ST.editId?'✔ Resubmit order':'✔ Place order'}</button>`);
     $('#bk').onclick=()=>stampForm(ST.drafting&&canDraft?2:1);
     document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{ST.ful=b.dataset.f;stampForm(3)});
     $('#go').onclick=async()=>{const b=$('#go');b.disabled=true;b.textContent='Placing…';
-      const{error}=await sb.from('stamp_orders').insert({merchant_id:sh.id,user_id:user.id,doc_type:ST.type,state:ST.state||STATES[0],purpose:ST.purpose,denomination:den,purchaser_name:ST.pname,purchaser_mobile:ST.pmob,first_party:ST.first,second_party:ST.second||null,consideration:+ST.consid||0,drafting:!!(ST.drafting&&canDraft),details:ST.d,fulfillment:ST.ful});
+      const row={state:ST.state||STATES[0],purpose:ST.purpose,denomination:den,purchaser_name:ST.pname,purchaser_mobile:ST.pmob,first_party:ST.first,second_party:ST.second||null,consideration:+ST.consid||0,drafting:!!(ST.drafting&&canDraft),details:ST.d,fulfillment:ST.ful};
+      const{error}=ST.editId?await sb.rpc('stamp_resubmit',{p_id:ST.editId,p:row}):await sb.from('stamp_orders').insert({...row,merchant_id:sh.id,user_id:user.id,doc_type:ST.type});
       if(error){b.disabled=false;b.textContent='Place order';return $('#er').textContent=error.message}
-      view(`<svg class=tick viewBox="0 0 52 52"><circle cx=26 cy=26 r=24 /><path d="M14 27l8 8 16-17"/></svg><h1 style="text-align:center">Order placed</h1><p class=mut style="text-align:center">The vendor will verify your details and update the status.</p><button id=mo>Track my order</button>`);$('#mo').onclick=stampOrders};
+      view(`<svg class=tick viewBox="0 0 52 52"><circle cx=26 cy=26 r=24 /><path d="M14 27l8 8 16-17"/></svg><h1 style="text-align:center">${ST.editId?'Order resubmitted':'Order placed'}</h1><p class=mut style="text-align:center">The vendor will verify your details and update the status.</p><button id=mo>Track my order</button>`);$('#mo').onclick=stampOrders};
   }
 }
 async function stampOrders(){
@@ -302,11 +304,12 @@ function stampOrder(o){
   const at=STEPS.indexOf(o.status),dead=o.status==='cancelled'||o.status==='correction';
   view(`<div class=row><h1>Order #${o.order_no}</h1>${bk()}</div>
   <div class=card>${STEPS.map((s,k)=>`<div class=row style="justify-content:flex-start;margin:8px 0;opacity:${k<=at&&!dead?1:.4}"><span style="font-size:20px">${k<=at&&!dead?'✅':'⚪'}</span><b>${SL[s]}</b></div>`).join('')}${dead?`<div class=err>${SL[o.status]}</div>`:''}</div>
-  ${o.vendor_note?`<div class=card>💬 Vendor note: ${esc(o.vendor_note)}</div>`:''}${o.certificate_no?`<div class=card>🔖 e-Stamp certificate: <b>${esc(o.certificate_no)}</b></div>`:''}${o.pickup_otp&&o.status==='ready'?`<div class=card>Pickup OTP: <b style="font-size:24px">${o.pickup_otp}</b></div>`:''}
+  ${o.vendor_note?`<div class="card${o.status==='correction'?' pulse':''}" ${o.status==='correction'?'style="border-color:#f59e0b"':''}>💬 ${o.status==='correction'?'<b>Correction requested:</b> ':'Vendor note: '}${esc(o.vendor_note)}</div>`:''}${o.certificate_no?`<div class=card>🔖 e-Stamp certificate: <b>${esc(o.certificate_no)}</b></div>`:''}${o.pickup_otp&&o.status==='ready'?`<div class=card>Pickup OTP: <b style="font-size:24px">${o.pickup_otp}</b></div>`:''}
   <div class=card><div class=row><span class=mut>Delivery</span><b>${esc(o.fulfillment)}</b></div><div class=row><span class=mut>Total</span><b>₹${o.total}</b></div></div>
-  ${o.doc_type==='rental'&&o.drafting?'<button class=sec id=pv>Preview agreement</button>':''}${['pending','correction'].includes(o.status)?'<button class=sec id=cx>Cancel order</button>':''}
+  ${o.status==='correction'?'<button id=ed>✏️ Edit &amp; resubmit</button>':''}${o.doc_type==='rental'&&o.drafting?'<button class=sec id=pv>Preview agreement</button>':''}${['pending','correction'].includes(o.status)?'<button class=sec id=cx>Cancel order</button>':''}
   ${o.status==='completed'&&!o.rating?`<div class=card>Rate the vendor:<div style="display:flex;gap:6px">${[1,2,3,4,5].map(n=>`<button class=sec data-r="${n}" style="margin:6px 0;padding:10px 0">${n}⭐</button>`).join('')}</div></div>`:''}`);
   $('#bk').onclick=stampOrders;
+  if($('#ed'))$('#ed').onclick=()=>{ST={type:o.doc_type,drafting:o.drafting,d:{...(o.details||{})},ful:o.fulfillment,state:o.state,purpose:o.purpose,denomination:o.denomination,pname:o.purchaser_name,pmob:o.purchaser_mobile,first:o.first_party,second:o.second_party||'',consid:o.consideration,editId:o.id,shopId:o.merchant_id};stampForm(1)};
   if($('#pv'))$('#pv').onclick=()=>{view(`<div class="noprint row"><button class=sec id=b2 style="width:auto;margin:0;padding:8px 12px">← Back</button><button id=pr style="width:auto;margin:0;padding:8px 14px">Print / Save PDF</button></div>${agreementHTML(o)}`);$('#b2').onclick=()=>stampOrder(o);$('#pr').onclick=()=>window.print()};
   if($('#cx'))$('#cx').onclick=async()=>{if(!confirm('Cancel this order?'))return;const{error}=await sb.rpc('stamp_cancel',{p_id:o.id});error?alert(error.message):stampOrders()};
   document.querySelectorAll('[data-r]').forEach(b=>b.onclick=async()=>{const{error}=await sb.rpc('stamp_rate',{p_id:o.id,p_rating:+b.dataset.r});error?alert(error.message):stampOrders()});
