@@ -43,6 +43,26 @@ label.btn{padding:30px 16px;font-size:18px;border-radius:22px;background:linear-
 .tabs{display:flex;gap:4px;background:var(--soft);padding:5px;border-radius:18px}
 .tabs button{margin:0;padding:11px 4px;font-size:14px;border-radius:14px}.tabs button.sec{background:transparent;border:0;color:var(--mut)}
 .err{color:#e11d48;font-size:14px;min-height:4px}
+@keyframes up{from{opacity:0;transform:translateY(14px)}}
+@keyframes float{50%{transform:translateY(-8px)}}
+@keyframes pulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--g1) 18%,transparent)}}
+@keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.15)}100%{transform:scale(1);opacity:1}}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes feed{from{transform:translateY(22px);opacity:0}}
+@keyframes out{from{transform:translateY(-26px);opacity:0}}
+@keyframes bar{from{width:0}to{width:100%}}
+#app.in>*{animation:up .4s cubic-bezier(.2,.8,.2,1) both}
+#app.in>*:nth-child(2){animation-delay:.05s}#app.in>*:nth-child(3){animation-delay:.1s}#app.in>*:nth-child(4){animation-delay:.15s}#app.in>*:nth-child(5){animation-delay:.2s}
+.pulse{animation:pulse 1.8s infinite}.pop{animation:pop .3s both}
+label.btn{animation:float 3.2s ease-in-out infinite}
+.tick{width:92px;height:92px;display:block;margin:10px auto;fill:none;stroke:#22c55e;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.tick circle{stroke-dasharray:151;stroke-dashoffset:151;animation:draw .7s ease forwards}.tick path{stroke-dasharray:40;stroke-dashoffset:40;animation:draw .5s .55s ease forwards}
+.splash{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:linear-gradient(135deg,var(--g1),var(--g2));color:#fff;text-align:center}
+.splash h1{background:none;color:#fff;-webkit-text-fill-color:#fff;margin:6px 0}.splash p{opacity:.9;margin:4px 0 0}
+.logo{width:130px;animation:float 2.2s ease-in-out infinite}.logo *{transform-box:fill-box}.logo .pp{animation:feed 1s both}.logo .po{animation:out 1s .35s both}
+.bar{width:140px;height:5px;border-radius:9px;background:rgba(255,255,255,.3);margin-top:22px;overflow:hidden}.bar i{display:block;height:100%;background:#fff;animation:bar 1.5s ease forwards}
+.big{font-size:100px;animation:pop .6s both}.dots{display:flex;gap:8px;justify-content:center;margin-bottom:14px}.dots i{width:8px;height:8px;border-radius:9px;background:rgba(255,255,255,.4);transition:.3s}.dots i.on{width:28px;background:#fff}
+.wbtn{background:#fff;color:var(--g1);box-shadow:0 10px 26px rgba(0,0,0,.2)}.skip{width:auto;align-self:flex-end;margin:0;padding:8px 16px;font-size:14px;background:rgba(255,255,255,.2);box-shadow:none}
 </style>
 </head>
 <body>
@@ -51,7 +71,8 @@ label.btn{padding:30px 16px;font-size:18px;border-radius:22px;background:linear-
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-const $=s=>document.querySelector(s), app=$('#app'), view=h=>{clearInterval(window.tm);app.innerHTML=h};
+const $=s=>document.querySelector(s), app=$('#app'), view=h=>{clearInterval(window.tm);app.innerHTML=h;const k=h.slice(0,40);if(k!==lastK){lastK=k;app.classList.remove('in');void app.offsetWidth;app.classList.add('in')}};
+let lastK='',me={name:'',loaded:0};
 const tg=s=>`<span class="tag t-${s}">${String(s).replace('_',' ')}</span>`;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let sb,user,S={};
@@ -72,22 +93,24 @@ function setup(){
     if(!u||!k)return;localStorage.setItem('sbUrl',u);localStorage.setItem('sbKey',k);init()};
 }
 function auth(msg=''){
-  view(`<h1>🖨️ PrintEasy</h1><input id=e type=email placeholder="Email"><input id=p type=password placeholder="Password (6+ chars)">
+  view(`<h1>🖨️ PrintEasy</h1><input id=nm maxlength=40 placeholder="Your name (for new accounts)"><input id=e type=email placeholder="Email"><input id=p type=password placeholder="Password (6+ chars)">
   <div class=err>${esc(msg)}</div><button id=l>Log in</button><button id=r class=sec>Create account</button>`);
   $('#l').onclick=async()=>{const{data,error}=await sb.auth.signInWithPassword({email:$('#e').value.trim(),password:$('#p').value});
     error?auth(error.message):(user=data.user,home())};
-  $('#r').onclick=async()=>{const{data,error}=await sb.auth.signUp({email:$('#e').value.trim(),password:$('#p').value});
+  $('#r').onclick=async()=>{const nm=$('#nm').value.trim();if(!nm)return auth('Please enter your name');me.name=nm;const{data,error}=await sb.auth.signUp({email:$('#e').value.trim(),password:$('#p').value,options:{data:{full_name:nm}}});
     if(error)return auth(error.message);
     if(data.session){user=data.user;home()}else auth('Check your email to confirm, then log in.')};
 }
 async function home(){
-  view(`<h1>🖨️ PrintEasy</h1>
+  if(!me.loaded){const{data:pr}=await sb.from('profiles').select('full_name').eq('id',user.id).maybeSingle();me.name=(pr&&pr.full_name)||me.name;me.loaded=1}
+  view(`<div class=row><h1>Hi, ${esc(me.name||'there')} 👋</h1><button class="sec sm" id=st>⚙️</button></div>${me.name?'':'<div class="card pulse" id=nn style="cursor:pointer">✍️ Add your name so the shop knows who you are</div>'}
   <label class=btn>＋ Upload document<input id=f type=file accept="application/pdf,image/jpeg,image/png,image/webp" hidden></label>
   <h2>MY FILES</h2><div class=mut>Files are auto-deleted after 30 days.</div><div id=docs class=mut>Loading…</div>
   <h2>MY PRINT JOBS</h2><div id=jobs class=mut>Loading…</div>
   <button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
   $('#f').onchange=e=>e.target.files[0]&&pick(e.target.files[0]);
-  $('#o').onclick=async()=>{await sb.auth.signOut();auth()};
+  $('#o').onclick=async()=>{await sb.auth.signOut();me={name:'',loaded:0};auth()};
+  $('#st').onclick=settings;if($('#nn'))$('#nn').onclick=settings;
   if(window.dip)$('#ins').style.display='block';
   $('#ins').onclick=async()=>{const e=window.dip;window.dip=null;$('#ins').style.display='none';if(e)e.prompt()};
   const{data:d}=await sb.from('documents').select('*').is('deleted_at',null).order('created_at',{ascending:false});
@@ -133,7 +156,7 @@ async function verify(){
   <div class=amt id=t></div><div class=err id=er></div>
   <button id=go>✔ Verified – send to shop</button><button class=sec id=bk>Cancel</button>`);
   S.color=!!S.color;
-  const upd=()=>{$('#c').textContent=S.copies;$('#bw').textContent='⚫ B&W · ₹'+S.shop.price_per_page+'/pg';$('#cl').textContent='🎨 Color · ₹'+S.shop.price_color+'/pg';$('#bw').className=S.color?'sec':'';$('#cl').className=S.color?'':'sec';$('#t').textContent='₹'+(S.pages*S.copies*(S.color?S.shop.price_color:S.shop.price_per_page)).toFixed(2)};upd();
+  const upd=()=>{const c=$('#c');c.textContent=S.copies;c.classList.remove('pop');void c.offsetWidth;c.classList.add('pop');$('#bw').textContent='⚫ B&W · ₹'+S.shop.price_per_page+'/pg';$('#cl').textContent='🎨 Color · ₹'+S.shop.price_color+'/pg';$('#bw').className=S.color?'sec':'';$('#cl').className=S.color?'':'sec';$('#t').textContent='₹'+(S.pages*S.copies*(S.color?S.shop.price_color:S.shop.price_per_page)).toFixed(2)};upd();
   $('#bw').onclick=()=>{S.color=false;upd()};
   $('#cl').onclick=()=>{S.color=true;upd()};
   $('#m').onclick=()=>{if(S.copies>1){S.copies--;upd()}};
@@ -158,7 +181,7 @@ async function send(){
   }
   const j=await sb.from('print_jobs').insert({user_id:user.id,document_id:row.id,merchant_id:S.shop.id,copies:S.copies,color:!!S.color}).select().single();
   if(j.error)return fail(j.error);
-  view(`<h1>✅ Sent to shop</h1><div class=card><b>${esc(S.name)}</b><div class=mut>${S.copies} copies · ${j.data.pages} page(s) · ${j.data.color?'🎨 Color':'⚫ B&W'}</div>
+  view(`<svg class=tick viewBox="0 0 52 52"><circle cx=26 cy=26 r=24 /><path d="M14 27l8 8 16-17"/></svg><h1 style="text-align:center">Sent to shop</h1><div class=card><b>${esc(S.name)}</b><div class=mut>${S.copies} copies · ${j.data.pages} page(s) · ${j.data.color?'🎨 Color':'⚫ B&W'}</div>
   <div class=amt>₹${j.data.amount}</div></div><button id=pay>Choose payment</button><button class=sec id=h>Back to home</button>`);
   $('#h').onclick=home;$('#pay').onclick=()=>jobView(j.data.id);
 }
@@ -175,12 +198,12 @@ async function jobView(id){
   if(error)return alert(error.message);
   const ps=j.payment_status,st=j.status;let body='',extra='';
   if(st==='cancelled')body=ps==='refunded'?`<div class=card>🚫 The shop could not print this job. Your ₹${j.amount} was refunded in cash.</div>`:`<div class=card>🚫 This job was cancelled.</div>`;
-  else if(st==='queued')body=`<div class=card>⏳ Waiting in the shop's print queue. The shop prints it by hand.</div>`;
-  else if(st==='printing')body=`<div class=card>🖨️ Being printed now.</div>`;
+  else if(st==='queued')body=`<div class="card pulse">⏳ Waiting in the shop's print queue. The shop prints it by hand.</div>`;
+  else if(st==='printing')body=`<div class="card pulse">🖨️ Being printed now.</div>`;
   else if(st==='done')body=`<div class=card>✅ Printed. Please collect your pages from the shop.</div>`;
   else if(st==='failed')body=`<div class=card>Status: <b>failed</b>. Please ask the shop.</div>`;
   else if(ps==='unpaid')body=`<button disabled style="opacity:.5">💳 Pay online (coming soon)</button><button id=ca>💵 Pay by cash</button>`;
-  else if(ps==='cash_requested')body=`<div class=card>⏳ Waiting for the shop to accept your cash payment. Please hand over the cash.</div>`;
+  else if(ps==='cash_requested')body=`<div class="card pulse">⏳ Waiting for the shop to accept your cash payment. Please hand over the cash.</div>`;
   else if(ps==='cash_approved')body=`<div class=card>Shop confirmed your cash. Enter the 6-digit code they show you.</div><input id=cd inputmode=numeric maxlength=6 placeholder="6-digit code"><button id=cf>Confirm code</button>`;
   else body=`<div class=card>✅ Payment confirmed</div><button id=pr>🖨️ Print now</button><div class=mut>Paid jobs can't be cancelled here. Ask the shop.</div>`;
   if(st==='created'&&['unpaid','cash_requested','cash_approved'].includes(ps))extra=`<button class=sec id=cx>Cancel this job</button>`;
@@ -195,7 +218,28 @@ async function jobView(id){
   if($('#rm'))$('#rm').onclick=async()=>{const{error}=await sb.rpc('hide_job',{p_job:id});error?$('#er').textContent=error.message:home()};
   if(ps==='cash_requested'||['queued','printing'].includes(j.status))window.tm=setInterval(()=>jobView(id),4000);
 }
-init();
+const PR='<svg class=logo viewBox="0 0 120 120"><rect class=pp x=40 y=6 width=40 height=46 rx=5 fill="#fff" opacity=".9"/><rect x=12 y=44 width=96 height=46 rx=14 fill="#fff"/><circle cx=94 cy=58 r=4 fill="#6366f1"/><rect class=po x=32 y=70 width=56 height=42 rx=5 fill="#e0e7ff"/><path d="M41 83h38M41 94h26" stroke="#6366f1" stroke-width=3 stroke-linecap=round /></svg>';
+function splash(cb){view(`<div class=splash>${PR}<h1>PrintEasy</h1><p>Upload · Pay · Collect</p><div class=bar><i></i></div></div>`);setTimeout(cb,1700)}
+function onboard(cb,i=0){
+  const sl=[{e:'📄',t:'Upload your document',d:'Pick a PDF or photo from your phone and preview it before you send.'},{e:'💵',t:'Choose and pay',d:'Black & white or color, any number of copies. The shop accepts your cash payment.'},{e:'🖨️',t:'Collect your prints',d:'Watch the status live and pick up your pages at the shop.'}],x=sl[i],last=i===2;
+  const done=()=>{localStorage.setItem('welcomed','1');cb()};
+  view(`<div class=splash style="justify-content:space-between;padding:56px 28px 36px"><button class=skip id=sk>Skip</button><div><div class=big>${x.e}</div><h1>${x.t}</h1><p>${x.d}</p></div><div style="width:100%"><div class=dots>${sl.map((_,k)=>`<i class="${k===i?'on':''}"></i>`).join('')}</div><button class=wbtn id=nx>${last?'Get started':'Next'}</button></div></div>`);
+  $('#nx').onclick=()=>last?done():onboard(cb,i+1);$('#sk').onclick=done;
+}
+function start(){localStorage.getItem('welcomed')?splash(init):onboard(init)}
+function settings(){
+  view(`<div class=row><h1>⚙️ Settings</h1><button class=sec id=bk style="width:auto;margin:0;padding:8px 12px;font-size:14px">← Back</button></div>
+  <div class=card><label class=mut>Your name (shown to the shop)</label><input id=nm maxlength=40 value="${esc(me.name)}"><div class=mut>Email: ${esc(user.email||'')}</div></div>
+  <div class=err id=er></div><div id=ok class=mut></div><button id=sv>Save name</button><button class=sec id=lo>Log out</button>`);
+  $('#bk').onclick=home;
+  $('#lo').onclick=async()=>{await sb.auth.signOut();me={name:'',loaded:0};auth()};
+  $('#sv').onclick=async()=>{const n=$('#nm').value.trim();$('#ok').textContent='';
+    if(!n)return $('#er').textContent='Please enter your name';
+    const{error}=await sb.from('profiles').update({full_name:n}).eq('id',user.id);
+    if(error)return $('#er').textContent=error.message;
+    me.name=n;$('#er').textContent='';$('#ok').textContent='Saved ✅ The shop will see this name on your requests.'};
+}
+start();
 </script>
 </body>
 </html>

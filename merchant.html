@@ -64,7 +64,7 @@ function toast(msg,go){let b=document.getElementById('toast');if(!b){b=document.
 function notify(msg,go){if(!alertsOn)return;toast('🔔 '+msg,go);beep();try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}
   try{if(window.Notification&&Notification.permission==='granted'&&navigator.serviceWorker)navigator.serviceWorker.ready.then(r=>r.showNotification('PrintEasy Shop',{body:msg,icon:'merchant-192.png',tag:'job',renotify:true}))}catch(e){}}
 function checkNew(){
-  const items=[];jobs.forEach(j=>{if(j.status==='queued')items.push([j.id+':q','New job #'+j.queue_no+' in the queue','queue']);else if(j.payment_status==='cash_requested')items.push([j.id+':c','Cash payment request #'+j.queue_no+' · ₹'+j.amount,'cash'])});
+  const items=[];jobs.forEach(j=>{if(j.status==='queued')items.push([j.id+':q','New job #'+j.queue_no+(j.customer_name?' from '+j.customer_name:'')+' in the queue','queue']);else if(j.payment_status==='cash_requested')items.push([j.id+':c','Cash request #'+j.queue_no+(j.customer_name?' from '+j.customer_name:'')+' · ₹'+j.amount,'cash'])});
   const n=jobs.filter(F.queue).length+jobs.filter(F.cash).length;document.title=(n?'('+n+') ':'')+'PrintEasy Shop';
   if(seen===null){seen=new Set(items.map(i=>i[0]));return}
   const fresh=items.filter(i=>!seen.has(i[0]));fresh.forEach(i=>seen.add(i[0]));
@@ -127,7 +127,7 @@ function draw(){
   const list=(tab==='queue'?jobs.filter(F.queue).sort((a,b)=>new Date(a.queued_at)-new Date(b.queued_at)):jobs.filter(F[tab])).map(j=>{
     const exp=j.cash_code_expires_at&&new Date(j.cash_code_expires_at)<now;
     return `<div class=card><div class=row><b>#${j.queue_no} ${esc(j.documents?j.documents.name:'')}</b>${tg(j.payment_status==='refunded'?'refunded':j.status==='cancelled'?'cancelled':j.payment_status==='paid'?j.status:j.payment_status)}</div>
-    <div class=mut>${j.copies} copies · ${j.pages} page(s) · ${j.color?'🎨 Color':'⚫ B&W'} · ₹${j.amount} · ${new Date(j.created_at).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</div>
+    <div style="font-weight:600">👤 ${esc(j.customer_name||'Customer')}</div><div class=mut>${j.copies} copies · ${j.pages} page(s) · ${j.color?'🎨 Color':'⚫ B&W'} · ₹${j.amount} · ${new Date(j.created_at).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</div>
     ${j.payment_status==='cash_requested'?`<button data-a=ap data-id="${j.id}">💵 Cash received – Accept payment</button>`:''}
     <button class=sec data-a=vw data-id="${j.id}">📄 Open file to print</button>
     ${j.status==='queued'||j.status==='printing'?`<button data-a=pr data-id="${j.id}">✅ Mark printed</button><button class=sec data-a=rf data-id="${j.id}" style="color:#d93025">❌ Can't print – cancel &amp; refund</button>`:''}</div>`}).join('');
