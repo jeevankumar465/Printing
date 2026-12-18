@@ -64,6 +64,17 @@ label.btn{animation:float 3.2s ease-in-out infinite}
 .big{font-size:100px;animation:pop .6s both}.dots{display:flex;gap:8px;justify-content:center;margin-bottom:14px}.dots i{width:8px;height:8px;border-radius:9px;background:rgba(255,255,255,.4);transition:.3s}.dots i.on{width:28px;background:#fff}
 .wbtn{background:#fff;color:var(--g1);box-shadow:0 10px 26px rgba(0,0,0,.2)}.skip{width:auto;align-self:flex-end;margin:0;padding:8px 16px;font-size:14px;background:rgba(255,255,255,.2);box-shadow:none}
 @media print{.noprint,button{display:none!important}body{background:#fff!important}#app{max-width:none}}
+.hdr{display:flex;align-items:center;gap:12px;margin:6px 0 16px}.av{width:50px;height:50px;border-radius:17px;display:grid;place-items:center;font-weight:800;font-size:21px;color:#fff;background:linear-gradient(135deg,var(--g1),var(--g2));box-shadow:0 8px 20px color-mix(in srgb,var(--g1) 40%,transparent)}
+.hname{font-size:23px;font-weight:800;letter-spacing:-.4px;line-height:1.1}
+.hero{position:relative;overflow:hidden;border-radius:28px;padding:24px 20px 20px;color:#fff;background:linear-gradient(135deg,var(--g1),var(--g2));box-shadow:0 18px 40px color-mix(in srgb,var(--g1) 38%,transparent);margin-bottom:14px}
+.hero::after{content:"";position:absolute;right:-50px;top:-50px;width:190px;height:190px;border-radius:50%;background:rgba(255,255,255,.16)}
+.hh{font-size:25px;font-weight:800;line-height:1.15;position:relative}.hs{opacity:.92;margin:8px 0 18px;position:relative;font-size:14px}
+.hbtn{position:relative;display:block;text-align:center;padding:16px;border-radius:18px;background:#fff;color:var(--g1);font-weight:800;font-size:17px;cursor:pointer;box-shadow:0 10px 24px rgba(0,0,0,.2);animation:float 3.2s ease-in-out infinite}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.tile{background:var(--card);border:1px solid var(--bd);border-radius:22px;padding:16px 6px;text-align:center;font-weight:700;font-size:13px;box-shadow:var(--sh);cursor:pointer;transition:transform .12s}.tile:active{transform:scale(.96)}.tile span{display:block;font-size:30px;margin-bottom:6px}
+.glass{background:rgba(255,255,255,.16);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.3);border-radius:30px;padding:26px 22px}
+@keyframes drift{to{transform:translate(40px,-30px) scale(1.2)}}
+.splash{overflow:hidden}.splash::before,.splash::after{content:"";position:absolute;width:300px;height:300px;border-radius:50%;filter:blur(55px);opacity:.55;animation:drift 7s ease-in-out infinite alternate}
+.splash::before{top:-90px;left:-90px;background:#22d3ee}.splash::after{bottom:-90px;right:-90px;background:#f472b6;animation-delay:-3s}.splash>*{position:relative;z-index:1}
 </style>
 </head>
 <body>
@@ -78,7 +89,9 @@ const tg=s=>`<span class="tag t-${s}">${String(s).replace('_',' ')}</span>`;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let sb,user,S={};
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.dip=e;const b=$('#ins');if(b)b.style.display='block'});
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!window.__rl){window.__rl=1;const t=document.createElement('div');t.textContent='✨ Updating to the latest version…';t.style.cssText='position:fixed;left:12px;right:12px;top:12px;z-index:99;padding:14px;border-radius:16px;color:#fff;font-weight:700;text-align:center;background:linear-gradient(135deg,var(--g1),var(--g2))';document.body.appendChild(t);setTimeout(()=>location.reload(),900)}});
+  navigator.serviceWorker.register('sw.js').then(r=>{setInterval(()=>r.update(),300000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update()})}).catch(()=>{})}
 
 function init(){
   const u=localStorage.getItem('sbUrl'),k=localStorage.getItem('sbKey');
@@ -103,16 +116,17 @@ function auth(msg=''){
     if(data.session){user=data.user;home()}else auth('Check your email to confirm, then log in.')};
 }
 async function home(){
-  if(!me.loaded){const{data:pr}=await sb.from('profiles').select('full_name').eq('id',user.id).maybeSingle();me.name=(pr&&pr.full_name)||me.name;me.loaded=1}
-  view(`<div class=row><h1>Hi, ${esc(me.name||'there')} 👋</h1><button class="sec sm" id=st>⚙️</button></div>${me.name?'':'<div class="card pulse" id=nn style="cursor:pointer">✍️ Add your name so the shop knows who you are</div>'}
-  <label class=btn>＋ Upload document<input id=f type=file accept="application/pdf,image/jpeg,image/png,image/webp" hidden></label>
-  <button class=sec id=sp style="margin-top:14px">📜 Stamp paper &amp; legal agreements</button>
+  if(!me.loaded){const{data:pr}=await sb.from('profiles').select('full_name').eq('id',user.id).maybeSingle();me.name=(pr&&pr.full_name)||me.name;me.loaded=1;localStorage.setItem('lastName',me.name||'')}
+  view(`<div class=hdr><div class=av>${esc((me.name||'?').trim().charAt(0).toUpperCase())}</div><div style="flex:1"><div class=mut>Welcome back 👋</div><div class=hname>${esc(me.name||'there')}</div></div><button class="sec sm" id=st>⚙️</button></div>
+  ${me.name?'':'<div class="card pulse" id=nn style="cursor:pointer">✍️ Add your name so the shop knows who you are</div>'}
+  <div class=hero><div class=hh>Print anything,<br>collect in minutes</div><div class=hs id=hs>Upload · Pay · Collect</div><label class=hbtn>＋ Upload document<input id=f type=file accept="application/pdf,image/jpeg,image/png,image/webp" hidden></label></div>
+  <div class=tiles><div class=tile id=sp><span>📜</span>Stamp &amp; legal</div><div class=tile id=tj><span>🧾</span>Print jobs</div><div class=tile id=tf><span>🗂️</span>My files</div></div>
   <h2>MY FILES</h2><div class=mut>Files are auto-deleted after 30 days.</div><div id=docs class=mut>Loading…</div>
   <h2>MY PRINT JOBS</h2><div id=jobs class=mut>Loading…</div>
   <button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
   $('#f').onchange=e=>e.target.files[0]&&pick(e.target.files[0]);
   $('#o').onclick=async()=>{await sb.auth.signOut();me={name:'',loaded:0};auth()};
-  $('#st').onclick=settings;$('#sp').onclick=stampHome;if($('#nn'))$('#nn').onclick=settings;
+  $('#st').onclick=settings;$('#sp').onclick=stampHome;$('#tj').onclick=()=>$('#jobs').scrollIntoView({behavior:'smooth'});$('#tf').onclick=()=>$('#docs').scrollIntoView({behavior:'smooth'});if($('#nn'))$('#nn').onclick=settings;
   if(window.dip)$('#ins').style.display='block';
   $('#ins').onclick=async()=>{const e=window.dip;window.dip=null;$('#ins').style.display='none';if(e)e.prompt()};
   const{data:d}=await sb.from('documents').select('*').is('deleted_at',null).order('created_at',{ascending:false});
@@ -129,6 +143,7 @@ async function home(){
   $('#jobs').innerHTML=(j||[]).map(x=>`<div class="card row" data-j="${x.id}" style="cursor:pointer"><div><b>${esc(x.documents?x.documents.name:'')}</b>
     <div class=mut>${x.copies} copies · ₹${x.amount}</div></div>${tg(x.payment_status==='refunded'?'refunded':x.status==='cancelled'?'cancelled':x.payment_status==='paid'?x.status:x.payment_status)}</div>`).join('')||'No jobs yet.';
   document.querySelectorAll('#jobs [data-j]').forEach(c=>c.onclick=()=>jobView(c.dataset.j));
+  {const q=(j||[]).filter(x=>x.status==='queued').length,u=(j||[]).filter(x=>x.payment_status==='unpaid'&&x.status==='created').length;if(q||u)$('#hs').textContent=q+' in queue · '+u+' unpaid'}
 }
 async function pick(file){
   let pages=1;
@@ -221,11 +236,11 @@ async function jobView(id){
   if(ps==='cash_requested'||['queued','printing'].includes(j.status))window.tm=setInterval(()=>jobView(id),4000);
 }
 const PR='<svg class=logo viewBox="0 0 120 120"><rect class=pp x=40 y=6 width=40 height=46 rx=5 fill="#fff" opacity=".9"/><rect x=12 y=44 width=96 height=46 rx=14 fill="#fff"/><circle cx=94 cy=58 r=4 fill="#6366f1"/><rect class=po x=32 y=70 width=56 height=42 rx=5 fill="#e0e7ff"/><path d="M41 83h38M41 94h26" stroke="#6366f1" stroke-width=3 stroke-linecap=round /></svg>';
-function splash(cb){view(`<div class=splash>${PR}<h1>PrintEasy</h1><p>Upload · Pay · Collect</p><div class=bar><i></i></div></div>`);setTimeout(cb,1700)}
+function splash(cb){const ln=localStorage.getItem('lastName');view(`<div class=splash><div class=glass style="padding:20px 26px">${PR}</div><h1>PrintEasy</h1><p>${ln?'Welcome back, '+esc(ln):'Upload · Pay · Collect'}</p><div class=bar><i></i></div></div>`);setTimeout(cb,1700)}
 function onboard(cb,i=0){
   const sl=[{e:'📄',t:'Upload your document',d:'Pick a PDF or photo from your phone and preview it before you send.'},{e:'💵',t:'Choose and pay',d:'Black & white or color, any number of copies. The shop accepts your cash payment.'},{e:'🖨️',t:'Collect your prints',d:'Watch the status live and pick up your pages at the shop.'}],x=sl[i],last=i===2;
   const done=()=>{localStorage.setItem('welcomed','1');cb()};
-  view(`<div class=splash style="justify-content:space-between;padding:56px 28px 36px"><button class=skip id=sk>Skip</button><div><div class=big>${x.e}</div><h1>${x.t}</h1><p>${x.d}</p></div><div style="width:100%"><div class=dots>${sl.map((_,k)=>`<i class="${k===i?'on':''}"></i>`).join('')}</div><button class=wbtn id=nx>${last?'Get started':'Next'}</button></div></div>`);
+  view(`<div class=splash style="justify-content:space-between;padding:56px 28px 36px"><button class=skip id=sk>Skip</button><div class=glass><div class=big>${x.e}</div><h1>${x.t}</h1><p>${x.d}</p></div><div style="width:100%"><div class=dots>${sl.map((_,k)=>`<i class="${k===i?'on':''}"></i>`).join('')}</div><button class=wbtn id=nx>${last?'Get started':'Next'}</button></div></div>`);
   $('#nx').onclick=()=>last?done():onboard(cb,i+1);$('#sk').onclick=done;
 }
 function start(){localStorage.getItem('welcomed')?splash(init):onboard(init)}
