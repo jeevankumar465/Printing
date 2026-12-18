@@ -43,6 +43,7 @@ label.btn{padding:30px 16px;font-size:18px;border-radius:22px;background:linear-
 .tabs{display:flex;gap:4px;background:var(--soft);padding:5px;border-radius:18px}
 .tabs button{margin:0;padding:11px 4px;font-size:14px;border-radius:14px}.tabs button.sec{background:transparent;border:0;color:var(--mut)}
 .err{color:#e11d48;font-size:14px;min-height:4px}
+@media print{.noprint,button{display:none!important}body{background:#fff!important}#app{max-width:none}}
 </style>
 </head>
 <body>
@@ -60,7 +61,7 @@ const AC=window.AudioContext||window.webkitAudioContext;
 document.addEventListener('click',()=>{try{if(!ac&&AC)ac=new AC();if(ac&&ac.resume)ac.resume()}catch(e){}});
 function beep(){try{if(!ac)return;[0,.22].forEach((t,i)=>{const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime+t;o.frequency.value=i?1175:880;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(.35,n+.02);g.gain.exponentialRampToValueAtTime(.0001,n+.2);o.start(n);o.stop(n+.22)})}catch(e){}}
 function toast(msg,go){let b=document.getElementById('toast');if(!b){b=document.createElement('div');b.id='toast';b.style.cssText='position:fixed;left:12px;right:12px;top:12px;z-index:50;padding:14px 16px;border-radius:16px;color:#fff;font-weight:700;background:linear-gradient(135deg,var(--g1),var(--g2));box-shadow:0 10px 30px rgba(0,0,0,.35);cursor:pointer;max-width:496px;margin:0 auto';document.body.appendChild(b)}
-  b.textContent=msg;b.style.display='block';b.onclick=()=>{b.style.display='none';if(go){tab=go;draw()}};clearTimeout(b.t);b.t=setTimeout(()=>b.style.display='none',7000)}
+  b.textContent=msg;b.style.display='block';b.onclick=()=>{b.style.display='none';if(go==='stamp')stampScreen();else if(go){tab=go;draw()}};clearTimeout(b.t);b.t=setTimeout(()=>b.style.display='none',7000)}
 function notify(msg,go){if(!alertsOn)return;toast('🔔 '+msg,go);beep();try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}
   try{if(window.Notification&&Notification.permission==='granted'&&navigator.serviceWorker)navigator.serviceWorker.ready.then(r=>r.showNotification('PrintEasy Shop',{body:msg,icon:'merchant-192.png',tag:'job',renotify:true}))}catch(e){}}
 function checkNew(){
@@ -109,6 +110,7 @@ const out=async()=>{await sb.auth.signOut();location.reload()};
 async function load(){
   const{data}=await sb.from('print_jobs').select('*,documents(name,storage_path,deleted_at)').eq('merchant_id',shop.id).order('queue_no',{ascending:false}).limit(100);
   jobs=data||[];
+  {const{count}=await sb.from('stamp_orders').select('id',{count:'exact',head:true}).eq('merchant_id',shop.id).eq('status','pending');const c=count||0;if(window.spP!==undefined&&c>window.spP)notify('New stamp / legal order received','stamp');window.spP=c;window.spN=c}
   checkNew();
   if(tab==='earn')await loadEarn();
   draw();
@@ -120,7 +122,7 @@ async function loadEarn(){
 const F={cash:j=>['cash_requested','cash_approved'].includes(j.payment_status)&&j.status==='created',queue:j=>['queued','printing'].includes(j.status),all:()=>true};
 const T={cash:'💵 Cash',queue:'🖨️ Queue',all:'All'};
 function draw(){
-  if(tab==='set')return; // keep the settings form untouched by auto-refresh
+  if(tab==='set'||tab==='stamp')return; // keep the settings form untouched by auto-refresh
   if(tab==='earn'){if(document.activeElement&&document.activeElement.tagName==='INPUT')return;return drawEarn()}
   const tabs=Object.keys(T).map(k=>`<button class="${k===tab?'':'sec'}" data-t="${k}">${T[k]} (${jobs.filter(F[k]).length})</button>`).join('');
   const now=Date.now();
@@ -131,9 +133,10 @@ function draw(){
     ${j.payment_status==='cash_requested'?`<button data-a=ap data-id="${j.id}">💵 Cash received – Accept payment</button>`:''}
     <button class=sec data-a=vw data-id="${j.id}">📄 Open file to print</button>
     ${j.status==='queued'||j.status==='printing'?`<button data-a=pr data-id="${j.id}">✅ Mark printed</button><button class=sec data-a=rf data-id="${j.id}" style="color:#d93025">❌ Can't print – cancel &amp; refund</button>`:''}</div>`}).join('');
-  view(`<div class=row><h1>🏪 ${esc(shop.shop_name)}</h1><button class=sec id=earn style="width:auto;margin:0;padding:8px 12px;font-size:14px">💰 Earnings</button></div><div class=tabs>${tabs}</div>${list||'<p class=mut>Nothing here.</p>'}<button class=sec id=set>⚙️ Shop settings</button><button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
+  view(`<div class=row><h1>🏪 ${esc(shop.shop_name)}</h1><button class=sec id=earn style="width:auto;margin:0;padding:8px 12px;font-size:14px">💰 Earnings</button></div><div class=tabs>${tabs}</div>${list||'<p class=mut>Nothing here.</p>'}<button class=sec id=stp>📜 Stamp &amp; legal orders${window.spN?` (${window.spN} new)`:''}</button><button class=sec id=set>⚙️ Shop settings</button><button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
   $('#o').onclick=out;
   $('#set').onclick=()=>{tab='set';drawSet()};
+  $('#stp').onclick=stampScreen;
   $('#earn').onclick=async()=>{tab='earn';await loadEarn();draw()};
   if(window.dip)$('#ins').style.display='block';
   $('#ins').onclick=()=>{const e=window.dip;window.dip=null;$('#ins').style.display='none';if(e)e.prompt()};
@@ -145,6 +148,7 @@ function drawSet(){
   <div class=card><label class=mut>Shop name</label><input id=sn value="${esc(shop.shop_name)}" maxlength=60>
   <label class=mut>Black &amp; white price per page (₹)</label><input id=sp type=number inputmode=decimal step=0.5 min=0.5 max=500 value="${shop.price_per_page}">
   <label class=mut>Color price per page (₹)</label><input id=sc type=number inputmode=decimal step=0.5 min=0.5 max=500 value="${shop.price_color}">
+  <label class=mut>Drafting fee (₹)</label><input id=fd type=number step=1 min=0 max=5000 value="${shop.drafting_fee}"><label class=mut>Vendor service fee (₹)</label><input id=fs type=number step=1 min=0 max=5000 value="${shop.service_fee}"><label class=mut>Home delivery fee (₹)</label><input id=fl type=number step=1 min=0 max=5000 value="${shop.delivery_fee}">
   <div class=mut>New jobs use the new price. Jobs already created keep their old amount.</div></div>
   <div class=err id=er></div><div id=ok class=mut></div><button id=sv>Save changes</button>
   <div class=card><div class=row><b>🔔 New-job alerts</b><span class=tag>${alertsOn?'on':'off'}</span></div>
@@ -157,12 +161,13 @@ function drawSet(){
   $('#ts').onclick=()=>notify('Test alert – sound and vibration work!');
   $('#nt').onclick=async()=>{try{await pushOn();$('#ok').textContent='Push notifications enabled ✅ You will be alerted even when the app is closed.'}catch(e){$('#ok').textContent=e.message||String(e)}};
   $('#sv').onclick=async()=>{
-    const name=$('#sn').value.trim(),price=parseFloat($('#sp').value),pc=parseFloat($('#sc').value);
+    const name=$('#sn').value.trim(),price=parseFloat($('#sp').value),pc=parseFloat($('#sc').value),fd=parseFloat($('#fd').value),fs=parseFloat($('#fs').value),fl=parseFloat($('#fl').value);
     $('#ok').textContent='';
     if(!name)return $('#er').textContent='Enter a shop name';
     if(!(price>=0.5&&price<=500)||!(pc>=0.5&&pc<=500))return $('#er').textContent='Prices must be between ₹0.5 and ₹500';
+    if([fd,fs,fl].some(x=>!(x>=0&&x<=5000)))return $('#er').textContent='Fees must be between ₹0 and ₹5000';
     $('#er').textContent='';
-    const{data,error}=await sb.from('merchants').update({shop_name:name,price_per_page:price,price_color:pc}).eq('id',shop.id).select().single();
+    const{data,error}=await sb.from('merchants').update({shop_name:name,price_per_page:price,price_color:pc,drafting_fee:fd,service_fee:fs,delivery_fee:fl}).eq('id',shop.id).select().single();
     if(error)return $('#er').textContent=error.message;
     shop=data;$('#ok').textContent='Saved ✅';
   };
@@ -229,7 +234,33 @@ async function act(a,id){
   if(a==='vw'){if(j.documents.deleted_at)return alert('This file was auto-deleted after the retention period.');const{data,error}=await sb.storage.from('documents').createSignedUrl(j.documents.storage_path,120);
     error?alert(error.message):window.open(data.signedUrl,'_blank')}
 }
+let SO=[];
+async function stampScreen(){
+  tab='stamp';
+  const{data,error}=await sb.from('stamp_orders').select('*').eq('merchant_id',shop.id).order('order_no',{ascending:false}).limit(100);SO=data||[];
+  view(`<div class=row><h1>📜 Stamp orders</h1><button class=sec id=bk style="width:auto;margin:0;padding:8px 12px;font-size:14px">← Jobs</button></div>${error?`<div class=err>${esc(error.message)}</div>`:''}
+  ${SO.map((o,i)=>`<div class="card row" data-i="${i}" style="cursor:pointer"><div><b>#${o.order_no} ${esc((DT.find(x=>x[0]===o.doc_type)||[])[2]||o.doc_type)}</b><div class=mut>👤 ${esc(o.customer_name||'Customer')} · ₹${o.total} · ${esc(o.fulfillment)}</div></div>${tg(o.status)}</div>`).join('')||'<p class=mut>No stamp orders yet.</p>'}`);
+  $('#bk').onclick=()=>{tab='cash';load()};document.querySelectorAll('[data-i]').forEach(c=>c.onclick=()=>stampDetail(SO[c.dataset.i]));
+}
+function stampDetail(o){
+  const d=o.details||{},lab={};[...RF.flatMap(g=>g[1]),...Object.values(OF).flat()].forEach(([k,l])=>lab[k]=l);
+  const rows=[['Customer account',o.customer_name],['Purchaser name',o.purchaser_name],['Purchaser mobile',o.purchaser_mobile],['First party',o.first_party],['Second party',o.second_party],['State',o.state],['Stamp duty (₹)',o.denomination],['Purpose',o.purpose],['Consideration (₹)',o.consideration],['Delivery',o.fulfillment],...Object.entries(d).filter(([,v])=>v).map(([k,v])=>[lab[k]||k,v])];
+  const A={pending:[['verification','✅ Accept order'],['correction','✍️ Request correction','note']],verification:[['stamp_generated','🔖 Mark stamp generated','cert'],['correction','✍️ Request correction','note']],stamp_generated:[['ready','📦 Mark ready / out for delivery']],ready:[['completed','✅ Complete order','otp']]}[o.status]||[];
+  view(`<div class=row><h1>Order #${o.order_no}</h1><button class=sec id=bk style="width:auto;margin:0;padding:8px 12px;font-size:14px">← Back</button></div>
+  <div class=card><div class=row><b>${SL[o.status]}</b><b>₹${o.total}</b></div>${o.certificate_no?`<div class=mut>Certificate: ${esc(o.certificate_no)}</div>`:''}${o.vendor_note?`<div class=mut>Note: ${esc(o.vendor_note)}</div>`:''}</div>
+  <div class=card>${rows.map(([l,v])=>`<div class=row><div><div class=mut>${esc(l)}</div><div style="font-weight:600;word-break:break-word">${esc(v??'—')}</div></div><button class="sec sm" data-c="${E(v??'')}">Copy</button></div>`).join('')}</div>
+  ${A.map(([s,l,t],i)=>`<button data-a="${i}" class="${i?'sec':''}">${l}</button>`).join('')}${o.doc_type==='rental'&&o.drafting?'<button class=sec id=pv>Preview agreement</button>':''}`);
+  $('#bk').onclick=stampScreen;
+  document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{navigator.clipboard.writeText(b.dataset.c);b.textContent='Copied ✓'});
+  document.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{const[s,,t]=A[b.dataset.a];let note=null,cert=null,otp=null;
+    if(t==='note'){note=prompt('What needs to be corrected?');if(!note)return}
+    if(t==='cert'){cert=prompt('e-Stamp certificate / SHCIL reference number');if(!cert)return}
+    if(t==='otp'&&o.fulfillment==='pickup'){otp=prompt('Enter the customer pickup OTP');if(otp===null)return}
+    const{error}=await sb.rpc('stamp_set',{p_id:o.id,p_status:s,p_note:note,p_cert:cert,p_otp:otp});error?alert(error.message):stampScreen()});
+  if($('#pv'))$('#pv').onclick=()=>{view(`<div class="noprint row"><button class=sec id=b2 style="width:auto;margin:0;padding:8px 12px">← Back</button><button id=pr style="width:auto;margin:0;padding:8px 14px">Print / Save PDF</button></div>${agreementHTML(o)}`);$('#b2').onclick=()=>stampDetail(o);$('#pr').onclick=()=>window.print()};
+}
 init();
 </script>
+<script src="stamp.js"></script>
 </body>
 </html>

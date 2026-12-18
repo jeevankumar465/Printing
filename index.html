@@ -63,6 +63,7 @@ label.btn{animation:float 3.2s ease-in-out infinite}
 .bar{width:140px;height:5px;border-radius:9px;background:rgba(255,255,255,.3);margin-top:22px;overflow:hidden}.bar i{display:block;height:100%;background:#fff;animation:bar 1.5s ease forwards}
 .big{font-size:100px;animation:pop .6s both}.dots{display:flex;gap:8px;justify-content:center;margin-bottom:14px}.dots i{width:8px;height:8px;border-radius:9px;background:rgba(255,255,255,.4);transition:.3s}.dots i.on{width:28px;background:#fff}
 .wbtn{background:#fff;color:var(--g1);box-shadow:0 10px 26px rgba(0,0,0,.2)}.skip{width:auto;align-self:flex-end;margin:0;padding:8px 16px;font-size:14px;background:rgba(255,255,255,.2);box-shadow:none}
+@media print{.noprint,button{display:none!important}body{background:#fff!important}#app{max-width:none}}
 </style>
 </head>
 <body>
@@ -105,12 +106,13 @@ async function home(){
   if(!me.loaded){const{data:pr}=await sb.from('profiles').select('full_name').eq('id',user.id).maybeSingle();me.name=(pr&&pr.full_name)||me.name;me.loaded=1}
   view(`<div class=row><h1>Hi, ${esc(me.name||'there')} 👋</h1><button class="sec sm" id=st>⚙️</button></div>${me.name?'':'<div class="card pulse" id=nn style="cursor:pointer">✍️ Add your name so the shop knows who you are</div>'}
   <label class=btn>＋ Upload document<input id=f type=file accept="application/pdf,image/jpeg,image/png,image/webp" hidden></label>
+  <button class=sec id=sp style="margin-top:14px">📜 Stamp paper &amp; legal agreements</button>
   <h2>MY FILES</h2><div class=mut>Files are auto-deleted after 30 days.</div><div id=docs class=mut>Loading…</div>
   <h2>MY PRINT JOBS</h2><div id=jobs class=mut>Loading…</div>
   <button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
   $('#f').onchange=e=>e.target.files[0]&&pick(e.target.files[0]);
   $('#o').onclick=async()=>{await sb.auth.signOut();me={name:'',loaded:0};auth()};
-  $('#st').onclick=settings;if($('#nn'))$('#nn').onclick=settings;
+  $('#st').onclick=settings;$('#sp').onclick=stampHome;if($('#nn'))$('#nn').onclick=settings;
   if(window.dip)$('#ins').style.display='block';
   $('#ins').onclick=async()=>{const e=window.dip;window.dip=null;$('#ins').style.display='none';if(e)e.prompt()};
   const{data:d}=await sb.from('documents').select('*').is('deleted_at',null).order('created_at',{ascending:false});
@@ -239,7 +241,78 @@ function settings(){
     if(error)return $('#er').textContent=error.message;
     me.name=n;$('#er').textContent='';$('#ok').textContent='Saved ✅ The shop will see this name on your requests.'};
 }
+let ST={};
+const fld=(s,k,l,t,v)=>`<label class=mut>${l}</label>${t==='area'?`<textarea data-s=${s} data-k=${k} rows=3 style="width:100%;padding:12px;border-radius:14px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font:inherit">${esc(v||'')}</textarea>`:`<input data-s=${s} data-k=${k} type=${t||'text'} value="${esc(v||'')}">`}`;
+const grab=()=>document.querySelectorAll('[data-k]').forEach(e=>{(e.dataset.s==='d'?ST.d:ST)[e.dataset.k]=e.value.trim()});
+const bk=(f)=>`<button class=sec id=bk style="width:auto;margin:0;padding:8px 12px;font-size:14px">← Back</button>`;
+function seg(items,cur,attr){return `<div style="display:flex;gap:6px">${items.map(([v,l])=>`<button class="${cur===v?'':'sec'}" ${attr}="${v}" style="margin:6px 0;padding:11px 4px;font-size:14px">${l}</button>`).join('')}</div>`}
+function stampHome(){
+  view(`<div class=row><h1>📜 Stamp &amp; legal</h1>${bk()}</div><div class=mut>Order e-stamp paper and agreements from a licensed vendor.</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">${DT.map(t=>`<div class=card data-t="${t[0]}" style="margin:0;text-align:center;cursor:pointer"><div style="font-size:32px">${t[1]}</div><div style="font-size:14px;font-weight:600">${t[2]}</div></div>`).join('')}</div>
+  <button class=sec id=mo style="margin-top:16px">My stamp orders</button>`);
+  $('#bk').onclick=home;$('#mo').onclick=stampOrders;
+  document.querySelectorAll('[data-t]').forEach(c=>c.onclick=()=>{ST={type:c.dataset.t,drafting:c.dataset.t!=='blank',d:{},ful:'digital'};stampForm(1)});
+}
+async function stampForm(n){
+  const t=DT.find(x=>x[0]===ST.type),noSecond=['affidavit','blank'].includes(ST.type),canDraft=ST.type!=='blank';
+  if(n===1){
+    if(!ST.shops){const{data}=await sb.from('merchants').select('*');ST.shops=data||[]}
+    if(!ST.shops.length)return alert('No vendor available yet.');
+    const sh=ST.shop||ST.shops[0];
+    view(`<div class=row><h1>${t[1]} ${t[2]}</h1>${bk()}</div><div class=mut>Step 1 of 3 · e-Stamp details</div>
+    <label class=mut>Vendor</label><select data-s=t data-k=shopId>${ST.shops.map(x=>`<option value="${x.id}" ${x.id===sh.id?'selected':''}>${esc(x.shop_name)}</option>`).join('')}</select>
+    <label class=mut>State</label><select data-s=t data-k=state>${STATES.map(x=>`<option ${ST.state===x?'selected':''}>${x}</option>`).join('')}</select>
+    <label class=mut>Stamp duty (₹) – pick or type</label><input data-s=t data-k=denomination type=number inputmode=numeric list=dn value="${ST.denomination||100}"><datalist id=dn>${DEN.map(x=>`<option value=${x}>`).join('')}</datalist>
+    ${fld('t','purpose','Document purpose / article',null,ST.purpose||t[2])}${fld('t','pname','Purchaser name',null,ST.pname||me.name)}${fld('t','pmob','Purchaser mobile (10 digits)','tel',ST.pmob)}
+    ${fld('t','first','First party (e.g. Landlord / Principal)',null,ST.first)}${fld('t','second','Second party (e.g. Tenant / Agent)'+(noSecond?' – optional':''),null,ST.second)}${fld('t','consid','Consideration price (₹)','number',ST.consid||0)}
+    ${canDraft?`<label class=mut>Service</label>${seg([['0','Stamp only'],['1','Stamp + drafting']],ST.drafting?'1':'0','data-m')}`:''}
+    <div class=err id=er></div><button id=nx>Next →</button>`);
+    $('#bk').onclick=stampHome;
+    document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{grab();ST.drafting=b.dataset.m==='1';stampForm(1)});
+    $('#nx').onclick=()=>{grab();ST.shop=ST.shops.find(x=>x.id===ST.shopId)||ST.shops[0];
+      const bad=!ST.pname||!/^[0-9]{10}$/.test(ST.pmob||'')?'Enter purchaser name and a 10-digit mobile':!ST.first?'Enter the first party name':(!noSecond&&!ST.second)?'Enter the second party name':!(+ST.denomination>=10&&+ST.denomination<=100000)?'Stamp duty must be ₹10 – ₹100000':'';
+      if(bad)return $('#er').textContent=bad;stampForm(ST.drafting&&canDraft?2:3)};
+  }else if(n===2){
+    const groups=ST.type==='rental'?RF:[[t[2],OF[ST.type]]];
+    view(`<div class=row><h1>${t[1]} Drafting</h1>${bk()}</div><div class=mut>Step 2 of 3 · Agreement details</div>
+    ${groups.map(([g,fs])=>`<h2>${g.toUpperCase()}</h2>${fs.map(([k,l,ty])=>fld('d',k,l,ty,ST.d[k])).join('')}`).join('')}<div class=err id=er></div><button id=nx>Review →</button>`);
+    $('#bk').onclick=()=>{grab();stampForm(1)};$('#nx').onclick=()=>{grab();stampForm(3)};
+  }else{
+    const sh=ST.shop,dr=ST.drafting&&canDraft?+sh.drafting_fee:0,dl=ST.ful==='home'?+sh.delivery_fee:0,den=+ST.denomination,total=den+(+sh.service_fee)+dr+dl;
+    view(`<div class=row><h1>Review &amp; confirm</h1>${bk()}</div><div class=mut>Step 3 of 3</div>
+    <div class=card style="border-color:#f59e0b;background:color-mix(in srgb,#f59e0b 12%,var(--card))">⚠️ <b>Please double-check First Party and Second Party spellings.</b> e-Stamp certificates cannot be edited once generated.</div>
+    <div class=card><div class=row><span class=mut>Document</span><b>${t[2]}</b></div><div class=row><span class=mut>State</span><b>${esc(ST.state||STATES[0])}</b></div><div class=row><span class=mut>First party</span><b>${esc(ST.first)}</b></div><div class=row><span class=mut>Second party</span><b>${esc(ST.second||'—')}</b></div><div class=row><span class=mut>Vendor</span><b>${esc(sh.shop_name)}</b></div></div>
+    <h2>DELIVERY</h2>${seg([['digital','Digital copy'],['pickup','Store pickup'],['home','Home delivery']],ST.ful,'data-f')}
+    <div class=card><div class=row><span class=mut>Stamp duty</span><b>₹${den}</b></div><div class=row><span class=mut>Vendor service fee</span><b>₹${sh.service_fee}</b></div>${dr?`<div class=row><span class=mut>Drafting fee</span><b>₹${dr}</b></div>`:''}${dl?`<div class=row><span class=mut>Delivery fee</span><b>₹${dl}</b></div>`:''}<div class=row style="margin-top:10px"><b>Total</b><b style="font-size:22px">₹${total}</b></div><div class=mut>Pay the vendor in cash / UPI at pickup or delivery.</div></div>
+    <div class=err id=er></div><button id=go>✔ Place order</button>`);
+    $('#bk').onclick=()=>stampForm(ST.drafting&&canDraft?2:1);
+    document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{ST.ful=b.dataset.f;stampForm(3)});
+    $('#go').onclick=async()=>{const b=$('#go');b.disabled=true;b.textContent='Placing…';
+      const{error}=await sb.from('stamp_orders').insert({merchant_id:sh.id,user_id:user.id,doc_type:ST.type,state:ST.state||STATES[0],purpose:ST.purpose,denomination:den,purchaser_name:ST.pname,purchaser_mobile:ST.pmob,first_party:ST.first,second_party:ST.second||null,consideration:+ST.consid||0,drafting:!!(ST.drafting&&canDraft),details:ST.d,fulfillment:ST.ful});
+      if(error){b.disabled=false;b.textContent='Place order';return $('#er').textContent=error.message}
+      view(`<svg class=tick viewBox="0 0 52 52"><circle cx=26 cy=26 r=24 /><path d="M14 27l8 8 16-17"/></svg><h1 style="text-align:center">Order placed</h1><p class=mut style="text-align:center">The vendor will verify your details and update the status.</p><button id=mo>Track my order</button>`);$('#mo').onclick=stampOrders};
+  }
+}
+async function stampOrders(){
+  const{data,error}=await sb.from('stamp_orders').select('*').order('order_no',{ascending:false});
+  view(`<div class=row><h1>My stamp orders</h1>${bk()}</div>${error?`<div class=err>${esc(error.message)}</div>`:''}${(data||[]).map((o,i)=>`<div class="card row" data-i="${i}" style="cursor:pointer"><div><b>#${o.order_no} ${esc((DT.find(x=>x[0]===o.doc_type)||[])[2]||o.doc_type)}</b><div class=mut>₹${o.total} · ${esc(o.first_party)}</div></div>${tg(o.status)}</div>`).join('')||'<p class=mut>No orders yet.</p>'}`);
+  $('#bk').onclick=stampHome;document.querySelectorAll('[data-i]').forEach(c=>c.onclick=()=>stampOrder(data[c.dataset.i]));
+}
+function stampOrder(o){
+  const at=STEPS.indexOf(o.status),dead=o.status==='cancelled'||o.status==='correction';
+  view(`<div class=row><h1>Order #${o.order_no}</h1>${bk()}</div>
+  <div class=card>${STEPS.map((s,k)=>`<div class=row style="justify-content:flex-start;margin:8px 0;opacity:${k<=at&&!dead?1:.4}"><span style="font-size:20px">${k<=at&&!dead?'✅':'⚪'}</span><b>${SL[s]}</b></div>`).join('')}${dead?`<div class=err>${SL[o.status]}</div>`:''}</div>
+  ${o.vendor_note?`<div class=card>💬 Vendor note: ${esc(o.vendor_note)}</div>`:''}${o.certificate_no?`<div class=card>🔖 e-Stamp certificate: <b>${esc(o.certificate_no)}</b></div>`:''}${o.pickup_otp&&o.status==='ready'?`<div class=card>Pickup OTP: <b style="font-size:24px">${o.pickup_otp}</b></div>`:''}
+  <div class=card><div class=row><span class=mut>Delivery</span><b>${esc(o.fulfillment)}</b></div><div class=row><span class=mut>Total</span><b>₹${o.total}</b></div></div>
+  ${o.doc_type==='rental'&&o.drafting?'<button class=sec id=pv>Preview agreement</button>':''}${['pending','correction'].includes(o.status)?'<button class=sec id=cx>Cancel order</button>':''}
+  ${o.status==='completed'&&!o.rating?`<div class=card>Rate the vendor:<div style="display:flex;gap:6px">${[1,2,3,4,5].map(n=>`<button class=sec data-r="${n}" style="margin:6px 0;padding:10px 0">${n}⭐</button>`).join('')}</div></div>`:''}`);
+  $('#bk').onclick=stampOrders;
+  if($('#pv'))$('#pv').onclick=()=>{view(`<div class="noprint row"><button class=sec id=b2 style="width:auto;margin:0;padding:8px 12px">← Back</button><button id=pr style="width:auto;margin:0;padding:8px 14px">Print / Save PDF</button></div>${agreementHTML(o)}`);$('#b2').onclick=()=>stampOrder(o);$('#pr').onclick=()=>window.print()};
+  if($('#cx'))$('#cx').onclick=async()=>{if(!confirm('Cancel this order?'))return;const{error}=await sb.rpc('stamp_cancel',{p_id:o.id});error?alert(error.message):stampOrders()};
+  document.querySelectorAll('[data-r]').forEach(b=>b.onclick=async()=>{const{error}=await sb.rpc('stamp_rate',{p_id:o.id,p_rating:+b.dataset.r});error?alert(error.message):stampOrders()});
+}
 start();
 </script>
+<script src="stamp.js"></script>
 </body>
 </html>
