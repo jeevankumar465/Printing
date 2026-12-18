@@ -77,6 +77,19 @@ label.btn{animation:float 3.2s ease-in-out infinite}
 @keyframes drift{to{transform:translate(40px,-30px) scale(1.2)}}
 .splash{overflow:hidden}.splash::before,.splash::after{content:"";position:absolute;width:300px;height:300px;border-radius:50%;filter:blur(55px);opacity:.55;animation:drift 7s ease-in-out infinite alternate}
 .splash::before{top:-90px;left:-90px;background:#22d3ee}.splash::after{bottom:-90px;right:-90px;background:#f472b6;animation-delay:-3s}.splash>*{position:relative;z-index:1}
+.s2{background:radial-gradient(rgba(255,255,255,.14) 1px,transparent 1.6px) 0 0/22px 22px,linear-gradient(160deg,#4f46e5,#7c3aed 55%,#c026d3)}
+.fl{position:absolute!important;bottom:-40px;font-size:26px;opacity:0;animation:rise 6s linear infinite}
+@keyframes rise{0%{transform:translateY(0) rotate(0);opacity:0}15%{opacity:.75}100%{transform:translateY(-110vh) rotate(25deg);opacity:0}}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes ring{from{transform:scale(.9);opacity:.8}to{transform:scale(1.5);opacity:0}}
+.orb{position:relative;display:grid;place-items:center;margin-bottom:10px}.orb .r1,.orb .r2{position:absolute;border-radius:50%;border:2px solid rgba(255,255,255,.4)}
+.orb .r1{inset:-20px;border-style:dashed;animation:spin 9s linear infinite}.orb .r2{inset:-4px;animation:ring 2s ease-out infinite}
+.logo path{stroke-dasharray:70;stroke-dashoffset:70;animation:draw 1s 1.2s ease forwards}
+.wd{font-size:42px;letter-spacing:-1px;margin:14px 0 6px}.wd span{display:inline-block;opacity:0;animation:pop .5s forwards}
+.steps{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:700;margin:8px 0}.steps span{background:rgba(255,255,255,.2);padding:6px 12px;border-radius:99px;opacity:0;animation:up .5s forwards}.steps b{opacity:.7}
+.wl{opacity:.95;margin:8px 0 4px}.sec2{font-size:13px;opacity:.85;min-height:18px;margin-top:14px}
+.ver{position:absolute!important;bottom:22px;font-size:12px;opacity:.8}
+.s2 .bar{margin-top:8px}.s2 .bar i{box-shadow:0 0 12px #fff;animation-duration:2.2s}
+@media(prefers-reduced-motion:reduce){.splash *{animation-duration:.01s!important;animation-delay:0s!important}}
 </style>
 </head>
 <body>
@@ -239,7 +252,15 @@ async function jobView(id){
   if(ps==='cash_requested'||['queued','printing'].includes(j.status))window.tm=setInterval(()=>jobView(id),4000);
 }
 const PR='<svg class=logo viewBox="0 0 120 120"><rect class=pp x=40 y=6 width=40 height=46 rx=5 fill="#fff" opacity=".9"/><rect x=12 y=44 width=96 height=46 rx=14 fill="#fff"/><circle cx=94 cy=58 r=4 fill="#6366f1"/><rect class=po x=32 y=70 width=56 height=42 rx=5 fill="#e0e7ff"/><path d="M41 83h38M41 94h26" stroke="#6366f1" stroke-width=3 stroke-linecap=round /></svg>';
-function splash(cb){const ln=localStorage.getItem('lastName');view(`<div class=splash><div class=glass style="padding:20px 26px">${PR}</div><h1>PrintEasy</h1><p>${ln?'Welcome back, '+esc(ln):'Upload · Pay · Collect'}</p><div class=bar><i></i></div></div>`);setTimeout(cb,1700)}
+function splash(cb){
+  const ln=localStorage.getItem('lastName'),wd='PrintEasy'.split('').map((c,i)=>`<span style="animation-delay:${.5+i*.06}s">${c}</span>`).join('');
+  view(`<div class="splash s2"><div class=fl style="left:10%">📄</div><div class=fl style="left:76%;animation-delay:1.3s">📜</div><div class=fl style="left:44%;animation-delay:2.2s">🖨️</div><div class=fl style="left:26%;animation-delay:3.1s">✅</div>
+  <div class=orb><i class=r1></i><i class=r2></i><div class=glass style="padding:22px 28px;border-radius:38px">${PR}</div></div>
+  <h1 class=wd>${wd}</h1><div class=steps><span style="animation-delay:1.1s">📄 Upload</span><b>→</b><span style="animation-delay:1.4s">💵 Pay</span><b>→</b><span style="animation-delay:1.7s">🖨️ Collect</span></div>
+  <p class=wl>${ln?'Welcome back, '+esc(ln)+' 👋':'Your print shop in your pocket'}</p><div class=sec2 id=sx>Securing your session…</div><div class=bar><i></i></div><div class=ver>🔒 Encrypted · v7</div></div>`);
+  ['Securing your session…','Loading your files…','Almost ready…'].forEach((x,i)=>setTimeout(()=>{const e=$('#sx');if(e)e.textContent=x},i*750));
+  setTimeout(cb,2300);
+}
 function onboard(cb,i=0){
   const sl=[{e:'📄',t:'Upload your document',d:'Pick a PDF or photo from your phone and preview it before you send.'},{e:'💵',t:'Choose and pay',d:'Black & white or color, any number of copies. The shop accepts your cash payment.'},{e:'🖨️',t:'Collect your prints',d:'Watch the status live and pick up your pages at the shop.'}],x=sl[i],last=i===2;
   const done=()=>{localStorage.setItem('welcomed','1');cb()};
