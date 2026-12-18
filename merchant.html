@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://yugsgiddpfpmjuaeabhm.supabase.co wss://yugsgiddpfpmjuaeabhm.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PrintEasy Shop</title>
 <meta name="theme-color" content="#14274e">
@@ -44,16 +46,25 @@ label.btn{padding:30px 16px;font-size:18px;border-radius:22px;background:linear-
 .tabs button{margin:0;padding:11px 4px;font-size:14px;border-radius:14px}.tabs button.sec{background:transparent;border:0;color:var(--mut)}
 .err{color:#e11d48;font-size:14px;min-height:4px}
 @media print{.noprint,button{display:none!important}body{background:#fff!important}#app{max-width:none}}
+.hdr{display:flex;align-items:center;gap:12px;margin:6px 0 16px}.av{width:50px;height:50px;border-radius:17px;display:grid;place-items:center;font-size:24px;background:linear-gradient(135deg,var(--g1),var(--g2));box-shadow:0 8px 20px color-mix(in srgb,var(--g1) 40%,transparent)}
+.hname{font-size:22px;font-weight:800;letter-spacing:-.4px;line-height:1.1}.live{color:#22c55e;font-weight:700}
+.hero{position:relative;overflow:hidden;border-radius:28px;padding:22px 20px;color:#fff;background:linear-gradient(135deg,var(--g1),var(--g2));box-shadow:0 18px 40px color-mix(in srgb,var(--g1) 38%,transparent);margin-bottom:14px}
+.hero::after{content:"";position:absolute;right:-50px;top:-50px;width:190px;height:190px;border-radius:50%;background:rgba(255,255,255,.16)}
+.hs{opacity:.9;font-size:14px;position:relative}.hh{font-size:38px;font-weight:800;letter-spacing:-1px;position:relative;margin:2px 0 12px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;position:relative}.chip{background:rgba(255,255,255,.22);padding:6px 12px;border-radius:99px;font-size:13px;font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}.tile{background:var(--card);border:1px solid var(--bd);border-radius:22px;padding:16px 6px;text-align:center;font-weight:700;font-size:13px;box-shadow:var(--sh);cursor:pointer;transition:transform .12s}.tile:active{transform:scale(.96)}.tile span{display:block;font-size:30px;margin-bottom:6px}
+.card.q{border-left:4px solid #f59e0b}.card.c{border-left:4px solid #3b82f6}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
+try{if(window.top!==window.self){document.documentElement.style.display='none';window.top.location=window.self.location}}catch(e){}
 const $=s=>document.querySelector(s),app=$('#app'),view=h=>app.innerHTML=h;
 const tg=s=>`<span class="tag t-${s}">${String(s).replace('_',' ')}</span>`;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let sb,user,shop,tab='cash',jobs=[],earn=[],refunds=[],earnErr='',earnView='day',eFrom='',eTo='',sEarn=[],stErr='',eAll=false;
+let lf=0,lu=0,sb,user,shop,tab='cash',jobs=[],earn=[],refunds=[],earnErr='',earnView='day',eFrom='',eTo='',sEarn=[],stErr='',eAll=false;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.dip=e;const b=$('#ins');if(b)b.style.display='block'});
 if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!window.__rl){window.__rl=1;const t=document.createElement('div');t.textContent='✨ Updating to the latest version…';t.style.cssText='position:fixed;left:12px;right:12px;top:12px;z-index:99;padding:14px;border-radius:16px;color:#fff;font-weight:700;text-align:center;background:linear-gradient(135deg,var(--g1),var(--g2))';document.body.appendChild(t);setTimeout(()=>location.reload(),900)}});
@@ -75,6 +86,26 @@ function checkNew(){
 }
 async function keepAwake(){try{if(awake&&'wakeLock' in navigator&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}else if(!awake&&wl){await wl.release();wl=null}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')keepAwake()});
+const PINK='shopPin';let lockT=null,hiddenAt=0,pf=0,pu=0;
+const pinSet=()=>!!localStorage.getItem(PINK);
+const hashPin=async(p,s)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s+':'+p)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+function bump(){clearTimeout(lockT);if(pinSet())lockT=setTimeout(lockNow,180000)}
+['pointerdown','keydown','touchstart'].forEach(e=>addEventListener(e,()=>{if(!document.getElementById('lock'))bump()},{passive:true}));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')hiddenAt=Date.now();else if(hiddenAt&&Date.now()-hiddenAt>60000)lockNow()});
+function lockNow(){
+  if(!pinSet()||document.getElementById('lock'))return;
+  const o=document.createElement('div');o.id='lock';o.style.cssText='position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:linear-gradient(135deg,var(--g1),var(--g2));color:#fff;text-align:center';
+  o.innerHTML='<div style="font-size:60px">🔒</div><div style="font-size:22px;font-weight:800">Shop app locked</div><input id=lp type=password inputmode=numeric maxlength=6 placeholder="PIN" style="max-width:240px;text-align:center;font-size:26px;letter-spacing:8px"><div id=le style="min-height:20px"></div><button id=lu style="max-width:240px;background:#fff;color:#4f46e5">Unlock</button>';
+  document.body.appendChild(o);
+  $('#lu').onclick=async()=>{if(Date.now()<pu)return $('#le').textContent='Too many tries. Wait '+Math.ceil((pu-Date.now())/1000)+'s';
+    const[s,h]=localStorage.getItem(PINK).split(':');
+    if(await hashPin($('#lp').value,s)===h){pf=0;o.remove();bump()}else{$('#le').textContent='Wrong PIN';if(++pf>=5){pu=Date.now()+30000;pf=0}}};
+}
+async function activityScreen(){
+  tab='set';const{data,error}=await sb.from('audit_log').select('*').eq('merchant_id',shop.id).order('at',{ascending:false}).limit(40);
+  view(`<div class=row><h1>🛡️ Activity log</h1><button class=sec id=bk style="width:auto;margin:0;padding:8px 12px;font-size:14px">← Back</button></div><div class=mut>Every payment, print and order status change.</div>${error?`<div class=err>${esc(error.message)}</div>`:''}${(data||[]).map(r=>`<div class=card><div class=row><b>${esc(r.entity)} #${r.ref}</b><span class=mut>${new Date(r.at).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</span></div><div class=mut>${esc(r.action)} · by ${r.actor===user.id?'You':'Customer / system'}</div></div>`).join('')||'<p class=mut>No activity yet.</p>'}`);
+  $('#bk').onclick=drawSet;
+}
 const VAPID='BHVadzUKXjwBU9EoYTDtj7m61k_1dGjHJuNW_RwmzcDEL4F8o6erzK_R4LYeakT9jTEo0QhOxXVbePZV44wAPLA';
 const b64=s=>{const r=atob((s+'='.repeat((4-s.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...r].map(c=>c.charCodeAt(0)))};
 async function pushOn(){
@@ -98,15 +129,15 @@ function setup(){
 }
 function login(msg=''){
   view(`<h1>🏪 Merchant login</h1><input id=e type=email placeholder="Email"><input id=p type=password placeholder="Password"><div class=err>${esc(msg)}</div><button id=l>Log in</button>`);
-  $('#l').onclick=async()=>{const{data,error}=await sb.auth.signInWithPassword({email:$('#e').value.trim(),password:$('#p').value});
-    error?login(error.message):(user=data.user,start())};
+  $('#l').onclick=async()=>{if(Date.now()<lu)return login('Too many attempts. Try again in '+Math.ceil((lu-Date.now())/1000)+'s');const{data,error}=await sb.auth.signInWithPassword({email:$('#e').value.trim(),password:$('#p').value});
+    error?((++lf>=5&&(lu=Date.now()+30000,lf=0)),login(error.message)):(user=data.user,start())};
 }
 async function start(){
   const{data}=await sb.from('merchants').select('*').eq('owner_id',user.id).limit(1);
   shop=data&&data[0];
   if(!shop)return view('<h1>No shop</h1><p class=mut>This account has no merchant row. Run the merchant SQL in Supabase.</p><button class=sec id=o>Log out</button>'),$('#o').onclick=out;
   sb.channel('jobs').on('postgres_changes',{event:'*',schema:'public',table:'print_jobs'},load).subscribe();
-  setInterval(load,8000);load();keepAwake();
+  setInterval(load,8000);load();keepAwake();lockNow();bump();
 }
 const out=async()=>{await sb.auth.signOut();location.reload()};
 async function load(){
@@ -133,15 +164,18 @@ function draw(){
   const now=Date.now();
   const list=(tab==='queue'?jobs.filter(F.queue).sort((a,b)=>new Date(a.queued_at)-new Date(b.queued_at)):jobs.filter(F[tab])).map(j=>{
     const exp=j.cash_code_expires_at&&new Date(j.cash_code_expires_at)<now;
-    return `<div class=card><div class=row><b>#${j.queue_no} ${esc(j.documents?j.documents.name:'')}</b>${tg(j.payment_status==='refunded'?'refunded':j.status==='cancelled'?'cancelled':j.payment_status==='paid'?j.status:j.payment_status)}</div>
+    return `<div class="card ${j.status==='queued'?'q':j.payment_status==='cash_requested'?'c':''}"><div class=row><b>#${j.queue_no} ${esc(j.documents?j.documents.name:'')}</b>${tg(j.payment_status==='refunded'?'refunded':j.status==='cancelled'?'cancelled':j.payment_status==='paid'?j.status:j.payment_status)}</div>
     <div style="font-weight:600">👤 ${esc(j.customer_name||'Customer')}</div><div class=mut>${j.copies} copies · ${j.pages} page(s) · ${j.color?'🎨 Color':'⚫ B&W'} · ₹${j.amount} · ${new Date(j.created_at).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</div>
     ${j.payment_status==='cash_requested'?`<button data-a=ap data-id="${j.id}">💵 Cash received – Accept payment</button>`:''}
     <button class=sec data-a=vw data-id="${j.id}">📄 Open file to print</button>
     ${j.status==='queued'||j.status==='printing'?`<button data-a=pr data-id="${j.id}">✅ Mark printed</button><button class=sec data-a=rf data-id="${j.id}" style="color:#d93025">❌ Can't print – cancel &amp; refund</button>`:''}</div>`}).join('');
-  view(`<div class=row><h1>🏪 ${esc(shop.shop_name)}</h1><button class=sec id=earn style="width:auto;margin:0;padding:8px 12px;font-size:14px">💰 Earnings</button></div><div class=tabs>${tabs}</div>${list||'<p class=mut>Nothing here.</p>'}<button class=sec id=stp>📜 Stamp &amp; legal orders${window.spN?` (${window.spN} new)`:''}</button><button class=sec id=set>⚙️ Shop settings</button><button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
+  view(`<div class=hdr><div class=av>🏪</div><div style="flex:1"><div class=mut>Shop dashboard · <span class=live>● live</span></div><div class=hname>${esc(shop.shop_name)}</div></div><button class="sec sm" id=lk>🔒</button></div>
+  <div class=hero><div class=hs>Today's print earnings</div><div class=hh>${money(jobs.filter(j=>j.payment_status==='paid'&&j.paid_at&&ymd(j.paid_at)===ymd(new Date())).reduce((a,j)=>a+Number(j.amount),0))}</div><div class=chips><span class=chip>🖨️ ${jobs.filter(F.queue).length} in queue</span><span class=chip>💵 ${jobs.filter(F.cash).length} cash requests</span><span class=chip>📜 ${window.spN||0} new stamp orders</span></div></div>
+  <div class=tiles><div class=tile id=earn><span>💰</span>Earnings</div><div class=tile id=stp><span>📜</span>Stamp orders</div><div class=tile id=set><span>⚙️</span>Settings</div></div>
+  <div class=tabs>${tabs}</div>${list||'<p class=mut>Nothing here.</p>'}<button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
   $('#o').onclick=out;
   $('#set').onclick=()=>{tab='set';drawSet()};
-  $('#stp').onclick=stampScreen;
+  $('#stp').onclick=stampScreen;$('#lk').onclick=lockNow;
   $('#earn').onclick=async()=>{tab='earn';await loadEarn();draw()};
   if(window.dip)$('#ins').style.display='block';
   $('#ins').onclick=()=>{const e=window.dip;window.dip=null;$('#ins').style.display='none';if(e)e.prompt()};
@@ -159,8 +193,12 @@ function drawSet(){
   <div class=card><div class=row><b>🔔 New-job alerts</b><span class=tag>${alertsOn?'on':'off'}</span></div>
   <div class=mut>Sound, vibration and a banner when a job enters the queue or a customer asks to pay cash. Turn on push to also get them when the app is closed.</div>
   <button class=sec id=al>${alertsOn?'Turn alerts off':'Turn alerts on'}</button><button class=sec id=nt>Enable push notifications (works when app is closed)</button>
-  <button class=sec id=aw>${awake?'Keep screen on: ON':'Keep screen on: OFF'}</button><button class=sec id=ts>Test alert</button></div>`);
+  <button class=sec id=aw>${awake?'Keep screen on: ON':'Keep screen on: OFF'}</button><button class=sec id=ts>Test alert</button></div>
+  <div class=card><div class=row><b>🔒 App lock</b><span class=tag>${pinSet()?'on':'off'}</span></div><div class=mut>Locks the shop app after 3 minutes of no use. Alerts keep working while locked.</div><input id=np type=password inputmode=numeric maxlength=6 placeholder="New PIN (4–6 digits)"><button class=sec id=sp1>${pinSet()?'Change PIN':'Set PIN'}</button>${pinSet()?'<button class=sec id=sp0>Remove PIN</button>':''}<button class=sec id=lg>🛡️ Activity log</button></div>`);
   $('#bk').onclick=()=>{tab='cash';draw()};
+  $('#sp1').onclick=async()=>{const p=$('#np').value.trim();if(!/^\d{4,6}$/.test(p))return $('#ok').textContent='PIN must be 4–6 digits';const sl=crypto.getRandomValues(new Uint32Array(2)).join('');localStorage.setItem(PINK,sl+':'+await hashPin(p,sl));bump();drawSet();$('#ok').textContent='PIN saved ✅'};
+  if($('#sp0'))$('#sp0').onclick=()=>{localStorage.removeItem(PINK);clearTimeout(lockT);drawSet()};
+  $('#lg').onclick=activityScreen;
   $('#al').onclick=()=>{alertsOn=!alertsOn;localStorage.setItem('alerts',alertsOn?'1':'0');drawSet()};
   $('#aw').onclick=()=>{awake=!awake;localStorage.setItem('awake',awake?'1':'0');keepAwake();drawSet()};
   $('#ts').onclick=()=>notify('Test alert – sound and vibration work!');
@@ -242,7 +280,7 @@ async function act(a,id){
   if(a==='pr'){if(!confirm('Mark #'+j.queue_no+' as printed?'))return;const{error}=await sb.rpc('mark_printed',{p_job:id});if(error)alert(error.message);load()}
   if(a==='rf'){if(!confirm('Cancel #'+j.queue_no+' and give ₹'+j.amount+' back to the customer in cash? Hand over the cash first, then tap OK.'))return;const{error}=await sb.rpc('cancel_refund',{p_job:id,p_note:null});if(error)alert(error.message);load()}
   if(a==='vw'){if(j.documents.deleted_at)return alert('This file was auto-deleted after the retention period.');const{data,error}=await sb.storage.from('documents').createSignedUrl(j.documents.storage_path,120);
-    error?alert(error.message):window.open(data.signedUrl,'_blank')}
+    error?alert(error.message):window.open(data.signedUrl,'_blank','noopener,noreferrer')}
 }
 let SO=[];
 async function stampScreen(){

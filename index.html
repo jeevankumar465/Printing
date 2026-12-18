@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://yugsgiddpfpmjuaeabhm.supabase.co wss://yugsgiddpfpmjuaeabhm.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#6366f1">
 <link rel="manifest" href="manifest.json">
@@ -82,12 +84,13 @@ label.btn{animation:float 3.2s ease-in-out infinite}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
+try{if(window.top!==window.self){document.documentElement.style.display='none';window.top.location=window.self.location}}catch(e){}
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const $=s=>document.querySelector(s), app=$('#app'), view=h=>{clearInterval(window.tm);app.innerHTML=h;const k=h.slice(0,40);if(k!==lastK){lastK=k;app.classList.remove('in');void app.offsetWidth;app.classList.add('in')}};
 let lastK='',me={name:'',loaded:0};
 const tg=s=>`<span class="tag t-${s}">${String(s).replace('_',' ')}</span>`;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let sb,user,S={};
+let lf=0,lu=0,sb,user,S={};
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.dip=e;const b=$('#ins');if(b)b.style.display='block'});
 if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!window.__rl){window.__rl=1;const t=document.createElement('div');t.textContent='✨ Updating to the latest version…';t.style.cssText='position:fixed;left:12px;right:12px;top:12px;z-index:99;padding:14px;border-radius:16px;color:#fff;font-weight:700;text-align:center;background:linear-gradient(135deg,var(--g1),var(--g2))';document.body.appendChild(t);setTimeout(()=>location.reload(),900)}});
@@ -107,11 +110,11 @@ function setup(){
     if(!u||!k)return;localStorage.setItem('sbUrl',u);localStorage.setItem('sbKey',k);init()};
 }
 function auth(msg=''){
-  view(`<h1>🖨️ PrintEasy</h1><input id=nm maxlength=40 placeholder="Your name (for new accounts)"><input id=e type=email placeholder="Email"><input id=p type=password placeholder="Password (6+ chars)">
+  view(`<h1>🖨️ PrintEasy</h1><input id=nm maxlength=40 placeholder="Your name (for new accounts)"><input id=e type=email placeholder="Email"><input id=p type=password placeholder="Password (8+, letters &amp; numbers)">
   <div class=err>${esc(msg)}</div><button id=l>Log in</button><button id=r class=sec>Create account</button>`);
-  $('#l').onclick=async()=>{const{data,error}=await sb.auth.signInWithPassword({email:$('#e').value.trim(),password:$('#p').value});
-    error?auth(error.message):(user=data.user,home())};
-  $('#r').onclick=async()=>{const nm=$('#nm').value.trim();if(!nm)return auth('Please enter your name');me.name=nm;const{data,error}=await sb.auth.signUp({email:$('#e').value.trim(),password:$('#p').value,options:{data:{full_name:nm}}});
+  $('#l').onclick=async()=>{if(Date.now()<lu)return auth('Too many attempts. Try again in '+Math.ceil((lu-Date.now())/1000)+'s');const{data,error}=await sb.auth.signInWithPassword({email:$('#e').value.trim(),password:$('#p').value});
+    error?((++lf>=5&&(lu=Date.now()+30000,lf=0)),auth(error.message)):(user=data.user,home())};
+  $('#r').onclick=async()=>{const nm=$('#nm').value.trim();if(!nm)return auth('Please enter your name');const pw=$('#p').value;if(pw.length<8||!/[A-Za-z]/.test(pw)||!/\d/.test(pw))return auth('Use 8+ characters with letters and numbers');me.name=nm;const{data,error}=await sb.auth.signUp({email:$('#e').value.trim(),password:$('#p').value,options:{data:{full_name:nm}}});
     if(error)return auth(error.message);
     if(data.session){user=data.user;home()}else auth('Check your email to confirm, then log in.')};
 }
@@ -125,7 +128,7 @@ async function home(){
   <h2>MY PRINT JOBS</h2><div id=jobs class=mut>Loading…</div>
   <button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
   $('#f').onchange=e=>e.target.files[0]&&pick(e.target.files[0]);
-  $('#o').onclick=async()=>{await sb.auth.signOut();me={name:'',loaded:0};auth()};
+  $('#o').onclick=async()=>{await sb.auth.signOut();me={name:'',loaded:0};localStorage.removeItem('lastName');auth()};
   $('#st').onclick=settings;$('#sp').onclick=stampHome;$('#tj').onclick=()=>$('#jobs').scrollIntoView({behavior:'smooth'});$('#tf').onclick=()=>$('#docs').scrollIntoView({behavior:'smooth'});if($('#nn'))$('#nn').onclick=settings;
   if(window.dip)$('#ins').style.display='block';
   $('#ins').onclick=async()=>{const e=window.dip;window.dip=null;$('#ins').style.display='none';if(e)e.prompt()};
@@ -249,7 +252,7 @@ function settings(){
   <div class=card><label class=mut>Your name (shown to the shop)</label><input id=nm maxlength=40 value="${esc(me.name)}"><div class=mut>Email: ${esc(user.email||'')}</div></div>
   <div class=err id=er></div><div id=ok class=mut></div><button id=sv>Save name</button><button class=sec id=lo>Log out</button>`);
   $('#bk').onclick=home;
-  $('#lo').onclick=async()=>{await sb.auth.signOut();me={name:'',loaded:0};auth()};
+  $('#lo').onclick=async()=>{await sb.auth.signOut();me={name:'',loaded:0};localStorage.removeItem('lastName');auth()};
   $('#sv').onclick=async()=>{const n=$('#nm').value.trim();$('#ok').textContent='';
     if(!n)return $('#er').textContent='Please enter your name';
     const{error}=await sb.from('profiles').update({full_name:n}).eq('id',user.id);

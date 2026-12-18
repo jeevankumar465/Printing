@@ -1,6 +1,6 @@
 // PrintEasy service worker: network first, falls back to cache. Never touches Supabase calls.
 // Bump VERSION on every release: installed apps then update themselves automatically.
-const VERSION = '4';
+const VERSION = '6';
 const CACHE = 'printeasy-v' + VERSION;
 const ASSETS = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
