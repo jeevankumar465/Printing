@@ -135,7 +135,7 @@ async function home(){
   if(!me.loaded){const{data:pr}=await sb.from('profiles').select('full_name').eq('id',user.id).maybeSingle();me.name=(pr&&pr.full_name)||me.name;me.loaded=1;localStorage.setItem('lastName',me.name||'')}
   view(`<div class=hdr><div class=av>${esc((me.name||'?').trim().charAt(0).toUpperCase())}</div><div style="flex:1"><div class=mut>Welcome back 👋</div><div class=hname>${esc(me.name||'there')}</div></div><button class="sec sm" id=st>⚙️</button></div>
   ${me.name?'':'<div class="card pulse" id=nn style="cursor:pointer">✍️ Add your name so the shop knows who you are</div>'}
-  <div class=hero><div class=hh>Print anything,<br>collect in minutes</div><div class=hs id=hs>Upload · Pay · Collect</div><label class=hbtn>＋ Upload document<input id=f type=file accept="application/pdf,image/jpeg,image/png,image/webp" hidden></label></div>
+  <div id=sb></div><div class=hero><div class=hh>Print anything,<br>collect in minutes</div><div class=hs id=hs>Upload · Pay · Collect</div><label class=hbtn>＋ Upload document<input id=f type=file accept="application/pdf,image/jpeg,image/png,image/webp" hidden></label></div>
   <div class=tiles><div class=tile id=sp><span>📜</span>Stamp &amp; legal</div><div class=tile id=tj><span>🧾</span>Print jobs</div><div class=tile id=tf><span>🗂️</span>My files</div></div>
   <h2>MY FILES</h2><div class=mut>Files are auto-deleted after 30 days.</div><div id=docs class=mut>Loading…</div>
   <h2>MY PRINT JOBS</h2><div id=jobs class=mut>Loading…</div>
@@ -160,6 +160,7 @@ async function home(){
     <div class=mut>${x.copies} copies · ₹${x.amount}</div></div>${tg(x.payment_status==='refunded'?'refunded':x.status==='cancelled'?'cancelled':x.payment_status==='paid'?x.status:x.payment_status)}</div>`).join('')||'No jobs yet.';
   document.querySelectorAll('#jobs [data-j]').forEach(c=>c.onclick=()=>jobView(c.dataset.j));
   {const q=(j||[]).filter(x=>x.status==='queued').length,u=(j||[]).filter(x=>x.payment_status==='unpaid'&&x.status==='created').length;if(q||u)$('#hs').textContent=q+' in queue · '+u+' unpaid'}
+  {const{data:ms}=await sb.from('merchants').select('shop_name,store_state,busy_extra_min,reopen_at');const m0=(ms||[])[0],e=m0&&eff(m0);if($('#sb')){if(e==='closed')$('#sb').innerHTML=`<div class=card style="border-color:#ef4444">🔴 <b>${esc(m0.shop_name)} is closed</b>${m0.reopen_at?' · reopens '+fmtT(m0.reopen_at):''}</div>`;else if(e==='busy')$('#sb').innerHTML=`<div class=card style="border-color:#f59e0b">🟠 <b>${esc(m0.shop_name)} is busy</b> · orders may take about ${m0.busy_extra_min||20} min longer</div>`}}
 }
 async function pick(file){
   let pages=1;
@@ -189,7 +190,7 @@ async function verify(){
   <div class=amt id=t></div><div class=err id=er></div>
   <button id=go>✔ Verified – send to shop</button><button class=sec id=bk>Cancel</button>`);
   S.color=!!S.color;
-  const upd=()=>{const c=$('#c');c.textContent=S.copies;c.classList.remove('pop');void c.offsetWidth;c.classList.add('pop');$('#bw').textContent='⚫ B&W · ₹'+S.shop.price_per_page+'/pg';$('#cl').textContent='🎨 Color · ₹'+S.shop.price_color+'/pg';$('#bw').className=S.color?'sec':'';$('#cl').className=S.color?'':'sec';$('#t').textContent='₹'+(S.pages*S.copies*(S.color?S.shop.price_color:S.shop.price_per_page)).toFixed(2)};upd();
+  const upd=()=>{const c=$('#c');c.textContent=S.copies;c.classList.remove('pop');void c.offsetWidth;c.classList.add('pop');$('#bw').textContent='⚫ B&W · ₹'+S.shop.price_per_page+'/pg';$('#cl').textContent='🎨 Color · ₹'+S.shop.price_color+'/pg';$('#bw').className=S.color?'sec':'';$('#cl').className=S.color?'':'sec';$('#t').textContent='₹'+(S.pages*S.copies*(S.color?S.shop.price_color:S.shop.price_per_page)).toFixed(2);const st=eff(S.shop);$('#go').disabled=st==='closed';$('#er').textContent=st==='closed'?'This shop is closed right now'+(S.shop.reopen_at?' · reopens '+fmtT(S.shop.reopen_at):''):st==='busy'?'Shop is busy – expect about '+(S.shop.busy_extra_min||20)+' min extra':''};upd();
   $('#bw').onclick=()=>{S.color=false;upd()};
   $('#cl').onclick=()=>{S.color=true;upd()};
   $('#m').onclick=()=>{if(S.copies>1){S.copies--;upd()}};
@@ -257,7 +258,7 @@ function splash(cb){
   view(`<div class="splash s2"><div class=fl style="left:10%">📄</div><div class=fl style="left:76%;animation-delay:1.3s">📜</div><div class=fl style="left:44%;animation-delay:2.2s">🖨️</div><div class=fl style="left:26%;animation-delay:3.1s">✅</div>
   <div class=orb><i class=r1></i><i class=r2></i><div class=glass style="padding:22px 28px;border-radius:38px">${PR}</div></div>
   <h1 class=wd>${wd}</h1><div class=steps><span style="animation-delay:1.1s">📄 Upload</span><b>→</b><span style="animation-delay:1.4s">💵 Pay</span><b>→</b><span style="animation-delay:1.7s">🖨️ Collect</span></div>
-  <p class=wl>${ln?'Welcome back, '+esc(ln)+' 👋':'Your print shop in your pocket'}</p><div class=sec2 id=sx>Securing your session…</div><div class=bar><i></i></div><div class=ver>🔒 Encrypted · v7</div></div>`);
+  <p class=wl>${ln?'Welcome back, '+esc(ln)+' 👋':'Your print shop in your pocket'}</p><div class=sec2 id=sx>Securing your session…</div><div class=bar><i></i></div><div class=ver>🔒 Encrypted · v8</div></div>`);
   ['Securing your session…','Loading your files…','Almost ready…'].forEach((x,i)=>setTimeout(()=>{const e=$('#sx');if(e)e.textContent=x},i*750));
   setTimeout(cb,2300);
 }
@@ -280,6 +281,8 @@ function settings(){
     if(error)return $('#er').textContent=error.message;
     me.name=n;$('#er').textContent='';$('#ok').textContent='Saved ✅ The shop will see this name on your requests.'};
 }
+const eff=s=>s&&s.store_state==='closed'&&s.reopen_at&&new Date(s.reopen_at)<=new Date()?'open':(s&&s.store_state)||'open';
+const fmtT=t=>new Date(t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
 let ST={};
 const fld=(s,k,l,t,v)=>`<label class=mut>${l}</label>${t==='area'?`<textarea data-s=${s} data-k=${k} rows=3 style="width:100%;padding:12px;border-radius:14px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font:inherit">${esc(v||'')}</textarea>`:`<input data-s=${s} data-k=${k} type=${t||'text'} value="${esc(v||'')}">`}`;
 const grab=()=>document.querySelectorAll('[data-k]').forEach(e=>{(e.dataset.s==='d'?ST.d:ST)[e.dataset.k]=e.value.trim()});
@@ -326,6 +329,7 @@ async function stampForm(n){
     <div class=card><div class=row><span class=mut>Stamp duty</span><b>₹${den}</b></div><div class=row><span class=mut>Vendor service fee</span><b>₹${sh.service_fee}</b></div>${dr?`<div class=row><span class=mut>Drafting fee</span><b>₹${dr}</b></div>`:''}${dl?`<div class=row><span class=mut>Delivery fee</span><b>₹${dl}</b></div>`:''}<div class=row style="margin-top:10px"><b>Total</b><b style="font-size:22px">₹${total}</b></div><div class=mut>Pay the vendor in cash / UPI at pickup or delivery.</div></div>
     <div class=err id=er></div><button id=go>${ST.editId?'✔ Resubmit order':'✔ Place order'}</button>`);
     $('#bk').onclick=()=>stampForm(ST.drafting&&canDraft?2:1);
+    if(eff(sh)==='closed'){$('#go').disabled=true;$('#er').textContent='This shop is closed right now'+(sh.reopen_at?' · reopens '+fmtT(sh.reopen_at):'')}else if(eff(sh)==='busy')$('#er').textContent='Shop is busy – expect about '+(sh.busy_extra_min||20)+' min extra';
     document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{ST.ful=b.dataset.f;stampForm(3)});
     $('#go').onclick=async()=>{const b=$('#go');b.disabled=true;b.textContent='Placing…';
       const row={state:ST.state||STATES[0],purpose:ST.purpose,denomination:den,purchaser_name:ST.pname,purchaser_mobile:ST.pmob,first_party:ST.first,second_party:ST.second||null,consideration:+ST.consid||0,drafting:!!(ST.drafting&&canDraft),details:ST.d,fulfillment:ST.ful};

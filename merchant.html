@@ -103,7 +103,7 @@ function lockNow(){
 }
 async function activityScreen(){
   tab='set';const{data,error}=await sb.from('audit_log').select('*').eq('merchant_id',shop.id).order('at',{ascending:false}).limit(40);
-  view(`<div class=row><h1>🛡️ Activity log</h1><button class=sec id=bk style="width:auto;margin:0;padding:8px 12px;font-size:14px">← Back</button></div><div class=mut>Every payment, print and order status change.</div>${error?`<div class=err>${esc(error.message)}</div>`:''}${(data||[]).map(r=>`<div class=card><div class=row><b>${esc(r.entity)} #${r.ref}</b><span class=mut>${new Date(r.at).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</span></div><div class=mut>${esc(r.action)} · by ${r.actor===user.id?'You':'Customer / system'}</div></div>`).join('')||'<p class=mut>No activity yet.</p>'}`);
+  view(`<div class=row><h1>🛡️ Activity log</h1><button class=sec id=bk style="width:auto;margin:0;padding:8px 12px;font-size:14px">← Back</button></div><div class=mut>Every payment, print and order status change.</div>${error?`<div class=err>${esc(error.message)}</div>`:''}${(data||[]).map(r=>`<div class=card><div class=row><b>${esc(r.entity)}${r.ref==null?'':' #'+r.ref}</b><span class=mut>${new Date(r.at).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</span></div><div class=mut>${esc(r.action)} · by ${r.actor===user.id?'You':'Customer / system'}</div></div>`).join('')||'<p class=mut>No activity yet.</p>'}`);
   $('#bk').onclick=drawSet;
 }
 const VAPID='BHVadzUKXjwBU9EoYTDtj7m61k_1dGjHJuNW_RwmzcDEL4F8o6erzK_R4LYeakT9jTEo0QhOxXVbePZV44wAPLA';
@@ -144,6 +144,7 @@ async function load(){
   const{data}=await sb.from('print_jobs').select('*,documents(name,storage_path,deleted_at)').eq('merchant_id',shop.id).order('queue_no',{ascending:false}).limit(100);
   jobs=data||[];
   {const{count}=await sb.from('stamp_orders').select('id',{count:'exact',head:true}).eq('merchant_id',shop.id).eq('status','pending');const c=count||0;if(window.spP!==undefined&&c>window.spP)notify('New stamp / legal order received','stamp');window.spP=c;window.spN=c}
+  if(shop.store_state==='closed'&&shop.reopen_at&&new Date(shop.reopen_at)<=new Date())setStore('open');
   checkNew();
   if(tab==='earn')await loadEarn();
   draw();
@@ -172,10 +173,13 @@ function draw(){
   view(`<div class=hdr><div class=av>🏪</div><div style="flex:1"><div class=mut>Shop dashboard · <span class=live>● live</span></div><div class=hname>${esc(shop.shop_name)}</div></div><button class="sec sm" id=lk>🔒</button></div>
   <div class=hero><div class=hs>Today's print earnings</div><div class=hh>${money(jobs.filter(j=>j.payment_status==='paid'&&j.paid_at&&ymd(j.paid_at)===ymd(new Date())).reduce((a,j)=>a+Number(j.amount),0))}</div><div class=chips><span class=chip>🖨️ ${jobs.filter(F.queue).length} in queue</span><span class=chip>💵 ${jobs.filter(F.cash).length} cash requests</span><span class=chip>📜 ${window.spN||0} new stamp orders</span></div></div>
   <div class=tiles><div class=tile id=earn><span>💰</span>Earnings</div><div class=tile id=stp><span>📜</span>Stamp orders</div><div class=tile id=set><span>⚙️</span>Settings</div></div>
-  <div class=tabs>${tabs}</div>${list||'<p class=mut>Nothing here.</p>'}<button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
+  ${storeCard()}<div class=tabs>${tabs}</div>${list||'<p class=mut>Nothing here.</p>'}<button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
   $('#o').onclick=out;
   $('#set').onclick=()=>{tab='set';drawSet()};
   $('#stp').onclick=stampScreen;$('#lk').onclick=lockNow;
+  document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{const v=b.dataset.st;if(v==='closed'){closeSheet=true;draw()}else setStore(v)});
+  document.querySelectorAll('[data-cl]').forEach(b=>b.onclick=()=>setStore('closed',20,+b.dataset.cl));
+  if($('#clx'))$('#clx').onclick=()=>{closeSheet=false;draw()};
   $('#earn').onclick=async()=>{tab='earn';await loadEarn();draw()};
   if(window.dip)$('#ins').style.display='block';
   $('#ins').onclick=()=>{const e=window.dip;window.dip=null;$('#ins').style.display='none';if(e)e.prompt()};
@@ -281,6 +285,19 @@ async function act(a,id){
   if(a==='rf'){if(!confirm('Cancel #'+j.queue_no+' and give ₹'+j.amount+' back to the customer in cash? Hand over the cash first, then tap OK.'))return;const{error}=await sb.rpc('cancel_refund',{p_job:id,p_note:null});if(error)alert(error.message);load()}
   if(a==='vw'){if(j.documents.deleted_at)return alert('This file was auto-deleted after the retention period.');const{data,error}=await sb.storage.from('documents').createSignedUrl(j.documents.storage_path,120);
     error?alert(error.message):window.open(data.signedUrl,'_blank','noopener,noreferrer')}
+}
+const eff=s=>s&&s.store_state==='closed'&&s.reopen_at&&new Date(s.reopen_at)<=new Date()?'open':(s&&s.store_state)||'open';
+const fmtT=t=>new Date(t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+let closeSheet=false;
+async function setStore(state,extra,mins){
+  const patch={store_state:state,busy_extra_min:extra||20,reopen_at:mins?new Date(Date.now()+mins*60000).toISOString():null};
+  const{data,error}=await sb.from('merchants').update(patch).eq('id',shop.id).select().single();
+  if(error)return alert(error.message);shop=data;closeSheet=false;draw();
+}
+function storeCard(){
+  const e=eff(shop),bs='margin:0;padding:10px 4px;font-size:14px',cs='margin:0;padding:10px 12px;width:auto;font-size:14px';
+  const sheet=closeSheet?`<div class=mut style="margin:10px 0 6px">Close for how long?</div><div style="display:flex;gap:6px;flex-wrap:wrap">${[[30,'30 min'],[60,'1 hour'],[120,'2 hours'],[0,'Until I reopen']].map(([n,l])=>`<button class=sec data-cl="${n}" style="${cs}">${l}</button>`).join('')}<button class=sec id=clx style="${cs}">Cancel</button></div>`:'';
+  return `<div class=card><div class=row><b>${e==='closed'?'🔴 Closed':e==='busy'?'🟠 Busy mode (+'+(shop.busy_extra_min||20)+' min)':'🟢 Open for orders'}</b><span class=mut>${e==='closed'&&shop.reopen_at?'reopens '+fmtT(shop.reopen_at):''}</span></div><div style="display:flex;gap:6px;margin-top:8px"><button class="${e==='open'?'':'sec'}" data-st=open style="${bs}">Open</button><button class="${e==='busy'?'':'sec'}" data-st=busy style="${bs}">Busy +20</button><button class="${e==='closed'?'':'sec'}" data-st=closed style="${bs}">Close</button></div>${sheet}</div>`;
 }
 let SO=[];
 async function stampScreen(){
