@@ -134,7 +134,7 @@ function auth(msg=''){
     if(data.session){user=data.user;home()}else auth('Check your email to confirm, then log in.')};
 }
 async function home(){
-  if(!me.loaded){const{data:pr}=await sb.from('profiles').select('full_name').eq('id',user.id).maybeSingle();me.name=(pr&&pr.full_name)||me.name;me.loaded=1;localStorage.setItem('lastName',me.name||'')}
+  if(!me.loaded){const{data:pr}=await sb.from('profiles').select('full_name,phone').eq('id',user.id).maybeSingle();me.name=(pr&&pr.full_name)||me.name;me.phone=(pr&&pr.phone)||'';me.loaded=1;localStorage.setItem('lastName',me.name||'')}
   view(`<div class=hdr><div class=av>${esc((me.name||'?').trim().charAt(0).toUpperCase())}</div><div style="flex:1"><div class=mut>Welcome back 👋</div><div class=hname>${esc(me.name||'there')}</div></div><button class="sec sm" id=st>⚙️</button></div>
   ${me.name?'':'<div class="card pulse" id=nn style="cursor:pointer">✍️ Add your name so the shop knows who you are</div>'}
   <div id=sb></div><div class=hero><div class=hh>Print anything,<br>collect in minutes</div><div class=hs id=hs>Upload · Pay · Collect</div><label class=hbtn>＋ Upload document<input id=f type=file accept="application/pdf,image/jpeg,image/png,image/webp" hidden></label></div>
@@ -189,7 +189,7 @@ async function verify(){
   <h2>PRINT SHOP</h2><select id=sh>${shops.map(x=>`<option value="${x.id}" ${x.id===S.shop.id?'selected':''}>${esc(x.shop_name)}</option>`).join('')}</select>
   <h2>PRINT TYPE</h2><div style="display:flex;gap:8px"><button id=bw></button><button id=cl></button></div>
   <h2>COPIES</h2><div class=step><button id=m>−</button><b id=c>${S.copies}</b><button id=a>＋</button></div>
-  <div class=amt id=t></div><div class=err id=er></div>
+  <h2>YOUR MOBILE NUMBER</h2><input id=ph type=tel inputmode=numeric maxlength=10 placeholder="10-digit mobile (the shop may call you)" value="${esc(me.phone||'')}"><div class=mut>The shop sees only the last 2 digits.</div><div class=amt id=t></div><div class=err id=er></div>
   <button id=go>✔ Verified – send to shop</button><button class=sec id=bk>Cancel</button>`);
   S.color=!!S.color;
   const upd=()=>{const c=$('#c');c.textContent=S.copies;c.classList.remove('pop');void c.offsetWidth;c.classList.add('pop');$('#bw').textContent='⚫ B&W · ₹'+S.shop.price_per_page+'/pg';$('#cl').textContent='🎨 Color · ₹'+S.shop.price_color+'/pg';$('#bw').className=S.color?'sec':'';$('#cl').className=S.color?'':'sec';$('#t').textContent='₹'+(S.pages*S.copies*(S.color?S.shop.price_color:S.shop.price_per_page)).toFixed(2);const st=eff(S.shop);$('#go').disabled=st==='closed';$('#er').textContent=st==='closed'?'This shop is closed right now'+(S.shop.reopen_at?' · reopens '+fmtT(S.shop.reopen_at):''):st==='busy'?'Shop is busy – expect about '+(S.shop.busy_extra_min||20)+' min extra':''};upd();
@@ -205,6 +205,7 @@ async function verify(){
 async function send(){
   const b=$('#go');b.disabled=true;b.textContent='Sending…';
   const fail=e=>{$('#er').textContent=e.message;b.disabled=false;b.textContent='Try again'};
+  const ph=($('#ph').value||'').replace(/\D/g,'');if(!/^[6-9]\d{9}$/.test(ph))return fail({message:'Enter your 10-digit mobile number so the shop can reach you'});
   let row=S.row;
   if(!row){
     const day=new Date().toISOString().slice(0,10),safe=S.name.replace(/[^\w.\-]+/g,'_'),
@@ -217,6 +218,7 @@ async function send(){
   }
   const j=await sb.from('print_jobs').insert({user_id:user.id,document_id:row.id,merchant_id:S.shop.id,copies:S.copies,color:!!S.color}).select().single();
   if(j.error)return fail(j.error);
+  {const ce=await sb.from('order_contacts').insert({kind:'print',order_id:j.data.id,merchant_id:S.shop.id,user_id:user.id,phone:ph});if(ce.error)console.warn(ce.error.message)}if(ph!==me.phone){me.phone=ph;sb.from('profiles').update({phone:ph}).eq('id',user.id).then(()=>{})}
   view(`<svg class=tick viewBox="0 0 52 52"><circle cx=26 cy=26 r=24 /><path d="M14 27l8 8 16-17"/></svg><h1 style="text-align:center">Sent to shop</h1><div class=card><b>${esc(S.name)}</b><div class=mut>${S.copies} copies · ${j.data.pages} page(s) · ${j.data.color?'🎨 Color':'⚫ B&W'}</div>
   <div class=amt>₹${j.data.amount}</div></div><button id=pay>Choose payment</button><button class=sec id=h>Back to home</button>`);
   $('#h').onclick=home;$('#pay').onclick=()=>jobView(j.data.id);
@@ -273,15 +275,15 @@ function onboard(cb,i=0){
 function start(){localStorage.getItem('welcomed')?splash(init):onboard(init)}
 function settings(){
   view(`<div class=row><h1>⚙️ Settings</h1><button class=sec id=bk style="width:auto;margin:0;padding:8px 12px;font-size:14px">← Back</button></div>
-  <div class=card><label class=mut>Your name (shown to the shop)</label><input id=nm maxlength=40 value="${esc(me.name)}"><div class=mut>Email: ${esc(user.email||'')}</div></div>
+  <div class=card><label class=mut>Your name (shown to the shop)</label><input id=nm maxlength=40 value="${esc(me.name)}"><label class=mut>Mobile number (the shop may call you about your order)</label><input id=ph type=tel inputmode=numeric maxlength=10 value="${esc(me.phone||'')}"><div class=mut>Email: ${esc(user.email||'')}</div></div>
   <div class=err id=er></div><div id=ok class=mut></div><button id=sv>Save name</button><button class=sec id=lo>Log out</button>`);
   $('#bk').onclick=home;
   $('#lo').onclick=async()=>{await sb.auth.signOut();me={name:'',loaded:0};localStorage.removeItem('lastName');auth()};
   $('#sv').onclick=async()=>{const n=$('#nm').value.trim();$('#ok').textContent='';
     if(!n)return $('#er').textContent='Please enter your name';
-    const{error}=await sb.from('profiles').update({full_name:n}).eq('id',user.id);
+    const ph=$('#ph').value.replace(/\D/g,'');if(ph&&!/^[6-9]\d{9}$/.test(ph))return $('#er').textContent='Enter a valid 10-digit mobile number';const{error}=await sb.from('profiles').update({full_name:n,phone:ph||null}).eq('id',user.id);
     if(error)return $('#er').textContent=error.message;
-    me.name=n;$('#er').textContent='';$('#ok').textContent='Saved ✅ The shop will see this name on your requests.'};
+    me.name=n;me.phone=ph;$('#er').textContent='';$('#ok').textContent='Saved ✅ The shop will see this name on your requests.'};
 }
 const eff=s=>s&&s.store_state==='closed'&&s.reopen_at&&new Date(s.reopen_at)<=new Date()?'open':(s&&s.store_state)||'open';
 const fmtT=t=>new Date(t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
@@ -308,7 +310,7 @@ async function stampForm(n){
     <label class=mut>Vendor</label><select data-s=t data-k=shopId ${ST.editId?'disabled':''}>${ST.shops.map(x=>`<option value="${x.id}" ${x.id===sh.id?'selected':''}>${esc(x.shop_name)}</option>`).join('')}</select>
     <label class=mut>State</label><select data-s=t data-k=state>${STATES.map(x=>`<option ${ST.state===x?'selected':''}>${x}</option>`).join('')}</select>
     <label class=mut>Stamp duty (₹) – pick or type</label><input data-s=t data-k=denomination type=number inputmode=numeric list=dn value="${ST.denomination||100}"><datalist id=dn>${DEN.map(x=>`<option value=${x}>`).join('')}</datalist>
-    ${fld('t','purpose','Document purpose / article',null,ST.purpose||t[2])}${fld('t','pname','Purchaser name',null,ST.pname||me.name)}${fld('t','pmob','Purchaser mobile (10 digits)','tel',ST.pmob)}
+    ${fld('t','purpose','Document purpose / article',null,ST.purpose||t[2])}${fld('t','pname','Purchaser name',null,ST.pname||me.name)}${fld('t','pmob','Purchaser mobile (10 digits)','tel',ST.pmob||me.phone)}
     ${fld('t','first','First party (e.g. Landlord / Principal)',null,ST.first)}${fld('t','second','Second party (e.g. Tenant / Agent)'+(noSecond?' – optional':''),null,ST.second)}${fld('t','consid','Consideration price (₹)','number',ST.consid||0)}
     ${canDraft?`<label class=mut>Service</label>${seg([['0','Stamp only'],['1','Stamp + drafting']],ST.drafting?'1':'0','data-m')}`:''}
     <div class=err id=er></div><button id=nx>Next →</button>`);
@@ -354,7 +356,7 @@ function stampOrder(o){
   ${o.status==='correction'?'<button id=ed>✏️ Edit &amp; resubmit</button>':''}${o.doc_type==='rental'&&o.drafting?'<button class=sec id=pv>Preview agreement</button>':''}${['pending','correction'].includes(o.status)?'<button class=sec id=cx>Cancel order</button>':''}
   ${o.status==='completed'&&!o.rating?`<div class=card>Rate the vendor:<div style="display:flex;gap:6px">${[1,2,3,4,5].map(n=>`<button class=sec data-r="${n}" style="margin:6px 0;padding:10px 0">${n}⭐</button>`).join('')}</div></div>`:''}`);
   $('#bk').onclick=stampOrders;
-  if($('#ed'))$('#ed').onclick=()=>{ST={type:o.doc_type,drafting:o.drafting,d:{...(o.details||{})},ful:o.fulfillment,state:o.state,purpose:o.purpose,denomination:o.denomination,pname:o.purchaser_name,pmob:o.purchaser_mobile,first:o.first_party,second:o.second_party||'',consid:o.consideration,editId:o.id,shopId:o.merchant_id};stampForm(1)};
+  if($('#ed'))$('#ed').onclick=async()=>{const{data:pc}=await sb.from('order_contacts').select('phone').eq('kind','stamp').eq('order_id',o.id).maybeSingle();ST={type:o.doc_type,drafting:o.drafting,d:{...(o.details||{})},ful:o.fulfillment,state:o.state,purpose:o.purpose,denomination:o.denomination,pname:o.purchaser_name,pmob:(pc&&pc.phone)||'',first:o.first_party,second:o.second_party||'',consid:o.consideration,editId:o.id,shopId:o.merchant_id};stampForm(1)};
   if($('#pv'))$('#pv').onclick=()=>{view(`<div class="noprint row"><button class=sec id=b2 style="width:auto;margin:0;padding:8px 12px">← Back</button><button id=pr style="width:auto;margin:0;padding:8px 14px">Print / Save PDF</button></div>${agreementHTML(o)}`);$('#b2').onclick=()=>stampOrder(o);$('#pr').onclick=()=>window.print()};
   if($('#cx'))$('#cx').onclick=async()=>{if(!confirm('Cancel this order?'))return;const{error}=await sb.rpc('stamp_cancel',{p_id:o.id});error?alert(error.message):stampOrders()};
   document.querySelectorAll('[data-r]').forEach(b=>b.onclick=async()=>{const{error}=await sb.rpc('stamp_rate',{p_id:o.id,p_rating:+b.dataset.r});error?alert(error.message):stampOrders()});

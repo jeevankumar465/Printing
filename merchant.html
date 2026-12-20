@@ -165,6 +165,7 @@ async function load(){
   jobs=data||[];
   {const{count}=await sb.from('stamp_orders').select('id',{count:'exact',head:true}).eq('merchant_id',shop.id).eq('status','pending');const c=count||0;if(window.spP!==undefined&&c>window.spP)notify('New stamp / legal order received','stamp');window.spP=c;window.spN=c}
   {const{data:lv}=await sb.from('variants').select('stock,low_stock').eq('merchant_id',shop.id).is('deleted_at',null).limit(2000);window.lowN=(lv||[]).filter(v=>v.stock<=v.low_stock).length}
+  {const{data:h}=await sb.rpc('contact_hints',{p_merchant:shop.id});HINT={};(h||[]).forEach(x=>HINT[x.kind+':'+x.order_id]=x.last2)}
   if(shop.store_state==='closed'&&shop.reopen_at&&new Date(shop.reopen_at)<=new Date())setStore('open');
   checkNew();
   if(tab==='earn')await loadEarn();
@@ -187,7 +188,7 @@ function draw(){
   const list=(tab==='queue'?jobs.filter(F.queue).sort((a,b)=>new Date(a.queued_at)-new Date(b.queued_at)):jobs.filter(F[tab])).filter(jf).map(j=>{
     const exp=j.cash_code_expires_at&&new Date(j.cash_code_expires_at)<now;
     return `<div class="card ${j.status==='queued'?'q':j.payment_status==='cash_requested'?'c':''}"><div class=row><b>#${j.queue_no} ${esc(j.documents?j.documents.name:'')}</b>${tg(j.payment_status==='refunded'?'refunded':j.status==='cancelled'?'cancelled':j.payment_status==='paid'?j.status:j.payment_status)}</div>
-    <div style="font-weight:600">👤 ${esc(j.customer_name||'Customer')}</div><div class=mut>${j.copies} copies · ${j.pages} page(s) · ${j.color?'🎨 Color':'⚫ B&W'} · ₹${j.amount} · ${new Date(j.created_at).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</div>
+    <div style="font-weight:600">👤 ${esc(j.customer_name||'Customer')}</div>${HINT['print:'+j.id]&&can('orders')?contactRow('print',j.id):''}<div class=mut>${j.copies} copies · ${j.pages} page(s) · ${j.color?'🎨 Color':'⚫ B&W'} · ₹${j.amount} · ${new Date(j.created_at).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</div>
     ${j.payment_status==='cash_requested'&&can('orders')?`<button data-a=ap data-id="${j.id}">💵 Cash received – Accept payment</button>`:''}
     <button class=sec data-a=vw data-id="${j.id}">📄 Open file to print</button>
     ${(j.status==='queued'||j.status==='printing')&&can('orders')?`<button data-a=pr data-id="${j.id}">✅ Mark printed</button><button class=sec data-a=rf data-id="${j.id}" style="color:#d93025">❌ Can't print – cancel &amp; refund</button>`:''}</div>`}).join('');
@@ -197,7 +198,7 @@ function draw(){
   ${storeCard()}${JQ?`<div class="card row"><span>🔎 ${esc(JQ)}</span><button class="sec sm" id=jqx>✕ Clear</button></div>`:''}<div class=tabs>${tabs}</div>${list||'<p class=mut>Nothing here.</p>'}<button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
   $('#o').onclick=out;
   $('#set').onclick=()=>{tab='set';drawSet()};
-  $('#stp').onclick=stampScreen;$('#cat').onclick=catalogScreen;$('#lk').onclick=lockNow;$('#sq').onclick=searchScreen;if($('#jqx'))$('#jqx').onclick=()=>{JQ='';draw()};
+  $('#stp').onclick=stampScreen;$('#cat').onclick=catalogScreen;$('#lk').onclick=lockNow;$('#sq').onclick=searchScreen;document.querySelectorAll('[data-call],[data-wa]').forEach(b=>b.onclick=()=>contactAct(b));if($('#jqx'))$('#jqx').onclick=()=>{JQ='';draw()};
   document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{const v=b.dataset.st;if(v==='closed'){closeSheet=true;draw()}else setStore(v)});
   document.querySelectorAll('[data-cl]').forEach(b=>b.onclick=()=>setStore('closed',20,+b.dataset.cl));
   if($('#clx'))$('#clx').onclick=()=>{closeSheet=false;draw()};
@@ -401,18 +402,27 @@ function prodScreen(id){
     if(!sku||!(price>0)||!(stock>=0)||!(low>=0))return alert('Please enter the SKU, price and numbers correctly');const{error}=await sb.from('variants').insert({product_id:id,merchant_id:shop.id,sku,label,price,stock,low_stock:low});error?alert(error.message):back()};
   if($('#dp'))$('#dp').onclick=async()=>{if(!confirm('Delete this product and its variants?'))return;const t=new Date().toISOString();await sb.from('variants').update({deleted_at:t}).eq('product_id',id);await sb.from('products').update({deleted_at:t}).eq('id',id);await loadCat();drawCat()};
 }
+let HINT={};
+const contactRow=(k,id)=>`<div class=row style="margin-top:4px"><span class=mut>📞 ••••••••${HINT[k+':'+id]}</span><span style="display:flex;gap:6px"><button class="sec sm" data-call="${k}:${id}">📞 Call</button><button class="sec sm" data-wa="${k}:${id}">💬 WhatsApp</button></span></div>`;
+async function contactAct(b){
+  const v=b.dataset.call||b.dataset.wa,[k,id]=v.split(':'),wa=!!b.dataset.wa;b.disabled=true;
+  const{data,error}=await sb.rpc('contact_number',{p_kind:k,p_order:id});b.disabled=false;
+  if(error)return alert(error.message);if(!/^\d{10}$/.test(String(data)))return alert('No valid number saved for this order');
+  if(wa)window.open('https://wa.me/91'+data+'?text='+encodeURIComponent('Hello from '+shop.shop_name+' about your PrintEasy order.'),'_blank','noopener,noreferrer');else location.href='tel:+91'+data;
+}
 let JQ='';
 const jf=j=>!JQ||String(j.queue_no)===JQ||(j.customer_name||'').toLowerCase().includes(JQ)||((j.documents&&j.documents.name)||'').toLowerCase().includes(JQ);
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(shop&&!document.getElementById('lock'))searchScreen()}});
 function searchScreen(){
   tab='search';let tmr=null,seq=0;
-  view(`<div class=row><h1>🔍 Search</h1>${bkb}</div><input id=sqi placeholder="Order #, customer, +91 phone, file name or SKU" autocomplete=off><div id=sr class=mut>Type at least 2 characters.</div>`);
+  view(`<div class=row><h1>🔍 Search</h1>${bkb}</div><input id=sqi placeholder="Order #, customer, full 10-digit phone, file or SKU" autocomplete=off><div id=sr class=mut>Type at least 2 characters.</div>`);
   $('#bk').onclick=()=>{tab='cash';draw()};$('#sqi').focus();
   $('#sqi').oninput=e=>{clearTimeout(tmr);const q=e.target.value.trim();tmr=setTimeout(()=>{if(q.length<2){$('#sr').textContent='Type at least 2 characters.';return}run(q,++seq)},300)};
   async function run(q,my){
     const sq=q.replace(/[,()%*\\"']/g,' ').trim(),dg=q.replace(/\D/g,''),isNum=/^#?\d+$/.test(q),n=parseInt(dg,10);
     const pj=[`customer_name.ilike.%${sq}%`],so=[`customer_name.ilike.%${sq}%`,`purchaser_name.ilike.%${sq}%`,`first_party.ilike.%${sq}%`,`second_party.ilike.%${sq}%`];
-    if(isNum){pj.push(`queue_no.eq.${n}`);so.push(`order_no.eq.${n}`)}if(dg.length>=3)so.push(`purchaser_mobile.ilike.%${dg.slice(-10)}%`);
+    if(isNum){pj.push(`queue_no.eq.${n}`);so.push(`order_no.eq.${n}`)}let pids=[];if(dg.length>=10){const{data:fp}=await sb.rpc('find_by_phone',{p_merchant:shop.id,p_phone:dg.slice(-10)});pids=fp||[]}
+    const pp=pids.filter(x=>x.kind==='print').map(x=>x.order_id),ps=pids.filter(x=>x.kind==='stamp').map(x=>x.order_id);if(pp.length)pj.push('id.in.('+pp.join(',')+')');if(ps.length)so.push('id.in.('+ps.join(',')+')');
     const[a,b,c,d]=await Promise.all([
       sb.from('print_jobs').select('id,queue_no,customer_name,status,payment_status,amount,documents(name)').eq('merchant_id',shop.id).or(pj.join(',')).limit(10),
       can('stamp')?sb.from('stamp_orders').select('*').eq('merchant_id',shop.id).or(so.join(',')).limit(10):{data:[]},
@@ -441,13 +451,15 @@ async function stampScreen(){
 }
 function stampDetail(o){
   const d=o.details||{},lab={};[...RF.flatMap(g=>g[1]),...Object.values(OF).flat()].forEach(([k,l])=>lab[k]=l);
-  const rows=[['Customer account',o.customer_name],['Purchaser name',o.purchaser_name],['Purchaser mobile',o.purchaser_mobile],['First party',o.first_party],['Second party',o.second_party],['State',o.state],['Stamp duty (₹)',o.denomination],['Purpose',o.purpose],['Consideration (₹)',o.consideration],['Delivery',o.fulfillment],...Object.entries(d).filter(([,v])=>v).map(([k,v])=>[lab[k]||k,v])];
+  const rows=[['Customer account',o.customer_name],['Purchaser name',o.purchaser_name],['First party',o.first_party],['Second party',o.second_party],['State',o.state],['Stamp duty (₹)',o.denomination],['Purpose',o.purpose],['Consideration (₹)',o.consideration],['Delivery',o.fulfillment],...Object.entries(d).filter(([,v])=>v).map(([k,v])=>[lab[k]||k,v])];
   const A={pending:[['verification','✅ Accept order'],['correction','✍️ Request correction','note']],verification:[['stamp_generated','🔖 Mark stamp generated','cert'],['correction','✍️ Request correction','note']],stamp_generated:[['ready','📦 Mark ready / out for delivery']],ready:[['completed','✅ Complete order','otp']]}[can('stamp')?o.status:'']||[];
   view(`<div class=row><h1>Order #${o.order_no}</h1><button class=sec id=bk style="width:auto;margin:0;padding:8px 12px;font-size:14px">← Back</button></div>
   <div class=card><div class=row><b>${SL[o.status]}</b><b>₹${o.total}</b></div>${o.certificate_no?`<div class=mut>Certificate: ${esc(o.certificate_no)}</div>`:''}${o.vendor_note?`<div class=mut>Note: ${esc(o.vendor_note)}</div>`:''}</div>
-  <div class=card>${rows.map(([l,v])=>`<div class=row><div><div class=mut>${esc(l)}</div><div style="font-weight:600;word-break:break-word">${esc(v??'—')}</div></div><button class="sec sm" data-c="${E(v??'')}">Copy</button></div>`).join('')}</div>
+  ${HINT['stamp:'+o.id]&&can('orders')?`<div class=card>${contactRow('stamp',o.id)}<button class=sec data-cp="stamp:${o.id}" style="margin-top:8px">📋 Copy number for e-stamp portal</button></div>`:''}<div class=card>${rows.map(([l,v])=>`<div class=row><div><div class=mut>${esc(l)}</div><div style="font-weight:600;word-break:break-word">${esc(v??'—')}</div></div><button class="sec sm" data-c="${E(v??'')}">Copy</button></div>`).join('')}</div>
   ${A.map(([s,l,t],i)=>`<button data-a="${i}" class="${i?'sec':''}">${l}</button>`).join('')}${o.doc_type==='rental'&&o.drafting?'<button class=sec id=pv>Preview agreement</button>':''}`);
   $('#bk').onclick=stampScreen;
+  document.querySelectorAll('[data-call],[data-wa]').forEach(b=>b.onclick=()=>contactAct(b));
+  document.querySelectorAll('[data-cp]').forEach(b=>b.onclick=async()=>{const[k,id]=b.dataset.cp.split(':');const{data,error}=await sb.rpc('contact_number',{p_kind:k,p_order:id});if(error)return alert(error.message);navigator.clipboard.writeText(String(data));b.textContent='Copied ✓ Paste it in the e-stamp portal'});
   document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{navigator.clipboard.writeText(b.dataset.c);b.textContent='Copied ✓'});
   document.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{const[s,,t]=A[b.dataset.a];let note=null,cert=null,otp=null;
     if(t==='note'){note=prompt('What needs to be corrected?');if(!note)return}
