@@ -180,24 +180,24 @@ async function loadEarn(){
 const F={cash:j=>['cash_requested','cash_approved'].includes(j.payment_status)&&j.status==='created',queue:j=>['queued','printing'].includes(j.status),all:()=>true};
 const T={cash:'💵 Cash',queue:'🖨️ Queue',all:'All'};
 function draw(){
-  if(tab==='set'||tab==='stamp'||tab==='cat')return; // keep the settings form untouched by auto-refresh
+  if(tab==='set'||tab==='stamp'||tab==='cat'||tab==='search')return; // keep the settings form untouched by auto-refresh
   if(tab==='earn'){if(document.activeElement&&document.activeElement.tagName==='INPUT')return;return drawEarn()}
   const tabs=Object.keys(T).map(k=>`<button class="${k===tab?'':'sec'}" data-t="${k}">${T[k]} (${jobs.filter(F[k]).length})</button>`).join('');
   const now=Date.now();
-  const list=(tab==='queue'?jobs.filter(F.queue).sort((a,b)=>new Date(a.queued_at)-new Date(b.queued_at)):jobs.filter(F[tab])).map(j=>{
+  const list=(tab==='queue'?jobs.filter(F.queue).sort((a,b)=>new Date(a.queued_at)-new Date(b.queued_at)):jobs.filter(F[tab])).filter(jf).map(j=>{
     const exp=j.cash_code_expires_at&&new Date(j.cash_code_expires_at)<now;
     return `<div class="card ${j.status==='queued'?'q':j.payment_status==='cash_requested'?'c':''}"><div class=row><b>#${j.queue_no} ${esc(j.documents?j.documents.name:'')}</b>${tg(j.payment_status==='refunded'?'refunded':j.status==='cancelled'?'cancelled':j.payment_status==='paid'?j.status:j.payment_status)}</div>
     <div style="font-weight:600">👤 ${esc(j.customer_name||'Customer')}</div><div class=mut>${j.copies} copies · ${j.pages} page(s) · ${j.color?'🎨 Color':'⚫ B&W'} · ₹${j.amount} · ${new Date(j.created_at).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</div>
     ${j.payment_status==='cash_requested'&&can('orders')?`<button data-a=ap data-id="${j.id}">💵 Cash received – Accept payment</button>`:''}
     <button class=sec data-a=vw data-id="${j.id}">📄 Open file to print</button>
     ${(j.status==='queued'||j.status==='printing')&&can('orders')?`<button data-a=pr data-id="${j.id}">✅ Mark printed</button><button class=sec data-a=rf data-id="${j.id}" style="color:#d93025">❌ Can't print – cancel &amp; refund</button>`:''}</div>`}).join('');
-  view(`<div class=hdr><div class=av>🏪</div><div style="flex:1"><div class=mut>Shop dashboard · ${esc(myRole)} · <span class=live>● live</span></div><div class=hname>${esc(shop.shop_name)}</div></div><button class="sec sm" id=lk>🔒</button></div>
+  view(`<div class=hdr><div class=av>🏪</div><div style="flex:1"><div class=mut>Shop dashboard · ${esc(myRole)} · <span class=live>● live</span></div><div class=hname>${esc(shop.shop_name)}</div></div><button class="sec sm" id=sq>🔍</button><button class="sec sm" id=lk>🔒</button></div>
   <div class=hero><div class=hs>Today's print earnings</div><div class=hh>${money(jobs.filter(j=>j.payment_status==='paid'&&j.paid_at&&ymd(j.paid_at)===ymd(new Date())).reduce((a,j)=>a+Number(j.amount),0))}</div><div class=chips><span class=chip>🖨️ ${jobs.filter(F.queue).length} in queue</span><span class=chip>💵 ${jobs.filter(F.cash).length} cash requests</span><span class=chip>📜 ${window.spN||0} new stamp orders</span></div></div>
   <div class=tiles>${[['earn','💰','Earnings','finance'],['stp','📜','Stamps','stamp'],['cat','📦','Catalog','stock'],['set','⚙️','Settings','settings']].map(([i,e,l,a])=>`<div class=tile id=${i}${can(a)?'':' style="display:none"'}><span>${e}</span>${l}${i==='cat'&&window.lowN?` <b style="color:#ef4444">${window.lowN}</b>`:''}</div>`).join('')}</div>
-  ${storeCard()}<div class=tabs>${tabs}</div>${list||'<p class=mut>Nothing here.</p>'}<button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
+  ${storeCard()}${JQ?`<div class="card row"><span>🔎 ${esc(JQ)}</span><button class="sec sm" id=jqx>✕ Clear</button></div>`:''}<div class=tabs>${tabs}</div>${list||'<p class=mut>Nothing here.</p>'}<button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
   $('#o').onclick=out;
   $('#set').onclick=()=>{tab='set';drawSet()};
-  $('#stp').onclick=stampScreen;$('#cat').onclick=catalogScreen;$('#lk').onclick=lockNow;
+  $('#stp').onclick=stampScreen;$('#cat').onclick=catalogScreen;$('#lk').onclick=lockNow;$('#sq').onclick=searchScreen;if($('#jqx'))$('#jqx').onclick=()=>{JQ='';draw()};
   document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{const v=b.dataset.st;if(v==='closed'){closeSheet=true;draw()}else setStore(v)});
   document.querySelectorAll('[data-cl]').forEach(b=>b.onclick=()=>setStore('closed',20,+b.dataset.cl));
   if($('#clx'))$('#clx').onclick=()=>{closeSheet=false;draw()};
@@ -331,7 +331,7 @@ function splash(cb){
   view(`<div class=splash><div class=fl style="left:12%">📥</div><div class=fl style="left:72%;animation-delay:1.4s">🖨️</div><div class=fl style="left:42%;animation-delay:2.4s">💰</div>
   <div class=orb><i class=r1></i><i class=r2></i><div class=glass style="padding:20px 26px;border-radius:38px">${SHOP}</div></div>
   <div class=wd>${wd}</div><div class=steps><span style="animation-delay:1.1s">📥 Orders</span><b>→</b><span style="animation-delay:1.4s">🖨️ Print</span><b>→</b><span style="animation-delay:1.7s">💰 Earn</span></div>
-  <p class=wl>${sn?'Welcome back, '+esc(sn):'Run your shop smarter'}</p><div class=sec2 id=sx>Opening your shop…</div><div class=bar><i></i></div><div class=ver>🔒 Secure · v9</div></div>`);
+  <p class=wl>${sn?'Welcome back, '+esc(sn):'Run your shop smarter'}</p><div class=sec2 id=sx>Opening your shop…</div><div class=bar><i></i></div><div class=ver>🔒 Secure · v10</div></div>`);
   ['Opening your shop…','Syncing orders…','Almost ready…'].forEach((x,i)=>setTimeout(()=>{const e=$('#sx');if(e)e.textContent=x},i*750));
   setTimeout(cb,2300);
 }
@@ -400,6 +400,36 @@ function prodScreen(id){
   if($('#av'))$('#av').onclick=async()=>{const label=prompt('Variant (size, weight, flavor)','Standard');if(label===null)return;const sku=(prompt('SKU (unique code)')||'').trim(),price=parseFloat(prompt('Price (₹)')),stock=parseInt(prompt('Opening stock','0'),10),low=parseInt(prompt('Low-stock alert at','5'),10);
     if(!sku||!(price>0)||!(stock>=0)||!(low>=0))return alert('Please enter the SKU, price and numbers correctly');const{error}=await sb.from('variants').insert({product_id:id,merchant_id:shop.id,sku,label,price,stock,low_stock:low});error?alert(error.message):back()};
   if($('#dp'))$('#dp').onclick=async()=>{if(!confirm('Delete this product and its variants?'))return;const t=new Date().toISOString();await sb.from('variants').update({deleted_at:t}).eq('product_id',id);await sb.from('products').update({deleted_at:t}).eq('id',id);await loadCat();drawCat()};
+}
+let JQ='';
+const jf=j=>!JQ||String(j.queue_no)===JQ||(j.customer_name||'').toLowerCase().includes(JQ)||((j.documents&&j.documents.name)||'').toLowerCase().includes(JQ);
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(shop&&!document.getElementById('lock'))searchScreen()}});
+function searchScreen(){
+  tab='search';let tmr=null,seq=0;
+  view(`<div class=row><h1>🔍 Search</h1>${bkb}</div><input id=sqi placeholder="Order #, customer, +91 phone, file name or SKU" autocomplete=off><div id=sr class=mut>Type at least 2 characters.</div>`);
+  $('#bk').onclick=()=>{tab='cash';draw()};$('#sqi').focus();
+  $('#sqi').oninput=e=>{clearTimeout(tmr);const q=e.target.value.trim();tmr=setTimeout(()=>{if(q.length<2){$('#sr').textContent='Type at least 2 characters.';return}run(q,++seq)},300)};
+  async function run(q,my){
+    const sq=q.replace(/[,()%*\\"']/g,' ').trim(),dg=q.replace(/\D/g,''),isNum=/^#?\d+$/.test(q),n=parseInt(dg,10);
+    const pj=[`customer_name.ilike.%${sq}%`],so=[`customer_name.ilike.%${sq}%`,`purchaser_name.ilike.%${sq}%`,`first_party.ilike.%${sq}%`,`second_party.ilike.%${sq}%`];
+    if(isNum){pj.push(`queue_no.eq.${n}`);so.push(`order_no.eq.${n}`)}if(dg.length>=3)so.push(`purchaser_mobile.ilike.%${dg.slice(-10)}%`);
+    const[a,b,c,d]=await Promise.all([
+      sb.from('print_jobs').select('id,queue_no,customer_name,status,payment_status,amount,documents(name)').eq('merchant_id',shop.id).or(pj.join(',')).limit(10),
+      can('stamp')?sb.from('stamp_orders').select('*').eq('merchant_id',shop.id).or(so.join(',')).limit(10):{data:[]},
+      can('stock')?sb.from('variants').select('id,sku,label,stock,price,product_id,products(name)').eq('merchant_id',shop.id).is('deleted_at',null).or(`sku.ilike.%${sq}%,label.ilike.%${sq}%`).limit(8):{data:[]},
+      can('stock')?sb.from('products').select('id,name').eq('merchant_id',shop.id).is('deleted_at',null).ilike('name',`%${sq}%`).limit(8):{data:[]}]);
+    if(my!==seq||!$('#sr'))return;
+    const ql=q.toLowerCase(),seen=new Set(),J=[];
+    [...(a.data||[]),...jobs.filter(j=>((j.documents&&j.documents.name)||'').toLowerCase().includes(ql))].forEach(j=>{if(!seen.has(j.id)){seen.add(j.id);J.push(j)}});
+    const S=b.data||[],C=[...(c.data||[]).map(v=>({pid:v.product_id,t:(v.products&&v.products.name)||'Item',s:`SKU ${v.sku} · ${v.label||''} · ${v.stock} in stock · ₹${v.price}`})),...(d.data||[]).map(p=>({pid:p.id,t:p.name,s:'Product'}))];
+    $('#sr').innerHTML=(!J.length&&!S.length&&!C.length)?'No matches.':
+      (J.length?`<h2>PRINT JOBS</h2>${J.map((j,i)=>`<div class="card row" data-j="${i}" style="cursor:pointer"><div><b>#${j.queue_no} ${esc((j.documents&&j.documents.name)||'')}</b><div class=mut>👤 ${esc(j.customer_name||'Customer')} · ₹${j.amount}</div></div>${tg(j.payment_status==='refunded'?'refunded':j.status==='cancelled'?'cancelled':j.payment_status==='paid'?j.status:j.payment_status)}</div>`).join('')}`:'')+
+      (S.length?`<h2>STAMP ORDERS</h2>${S.map((o,i)=>`<div class="card row" data-o="${i}" style="cursor:pointer"><div><b>#${o.order_no} ${esc((DT.find(x=>x[0]===o.doc_type)||[])[2]||o.doc_type)}</b><div class=mut>👤 ${esc(o.customer_name||'Customer')} · 📞 ${esc(o.purchaser_mobile)} · ${esc(o.first_party)}</div></div>${tg(o.status)}</div>`).join('')}`:'')+
+      (C.length?`<h2>CATALOG</h2>${C.map((x,i)=>`<div class=card data-c="${i}" style="cursor:pointer"><b>${esc(x.t)}</b><div class=mut>${esc(x.s)}</div></div>`).join('')}`:'');
+    document.querySelectorAll('[data-j]').forEach(e=>e.onclick=()=>{JQ=String(J[e.dataset.j].queue_no);tab='all';draw()});
+    document.querySelectorAll('[data-o]').forEach(e=>e.onclick=()=>stampDetail(S[e.dataset.o]));
+    document.querySelectorAll('[data-c]').forEach(e=>e.onclick=async()=>{await loadCat();tab='cat';prodScreen(C[e.dataset.c].pid)});
+  }
 }
 let SO=[];
 async function stampScreen(){
