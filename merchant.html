@@ -157,9 +157,9 @@ async function start(){
   if(shop)localStorage.setItem('shopName',shop.shop_name);
   if(!shop)return view('<h1>No shop</h1><p class=mut>This account has no shop or team role. Ask the shop owner to add your email under Settings → Team &amp; roles.</p><button class=sec id=o>Log out</button>'),$('#o').onclick=out;
   sb.channel('jobs').on('postgres_changes',{event:'*',schema:'public',table:'print_jobs'},load).subscribe();
-  setInterval(load,8000);load();keepAwake();lockNow();bump();
+  setInterval(load,8000);load();keepAwake();lockNow();bump();if(window.navRestore)navRestore();
 }
-const out=async()=>{await sb.auth.signOut();location.reload()};
+const out=async()=>{await sb.auth.signOut();sessionStorage.removeItem('scr');location.reload()};
 async function load(){
   const{data}=await sb.from('print_jobs').select('*,documents(name,storage_path,deleted_at)').eq('merchant_id',shop.id).order('queue_no',{ascending:false}).limit(100);
   jobs=data||[];
@@ -508,8 +508,9 @@ function stampDetail(o){
     const{error}=await sb.rpc('stamp_set',{p_id:o.id,p_status:s,p_note:note,p_cert:cert,p_otp:otp});error?alert(error.message):stampScreen()});
   if($('#pv'))$('#pv').onclick=()=>{view(`<div class="noprint row"><button class=sec id=b2 style="width:auto;margin:0;padding:8px 12px">← Back</button><button id=pr style="width:auto;margin:0;padding:8px 14px">Print / Save PDF</button></div>${agreementHTML(o)}`);$('#b2').onclick=()=>stampDetail(o);$('#pr').onclick=()=>window.print()};
 }
-splash(init);
+sessionStorage.getItem('scr')?init():splash(init);
 </script>
 <script src="stamp.js"></script>
+<script src="nav.js"></script>
 </body>
 </html>

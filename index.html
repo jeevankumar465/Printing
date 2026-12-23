@@ -115,7 +115,7 @@ function init(){
   const u=localStorage.getItem('sbUrl'),k=localStorage.getItem('sbKey');
   if(!u||!k)return setup();
   sb=supabase.createClient(u,k);
-  sb.auth.getSession().then(({data})=>{user=data.session&&data.session.user;user?home():auth()});
+  sb.auth.getSession().then(({data})=>{user=data.session&&data.session.user;user?(window.navRestore?navRestore():home()):auth()});
 }
 function setup(){
   view(`<h1>Setup</h1><p class="mut">Supabase → Project Settings → API. Use the Project URL and the <b>anon public</b> key (never service_role).</p>
@@ -143,7 +143,7 @@ async function home(){
   <h2>MY PRINT JOBS</h2><div id=jobs class=mut>Loading…</div>
   <button class=sec id=ins style="display:none">📲 Install app</button><button class=sec id=o>Log out</button>`);
   $('#f').onchange=e=>e.target.files[0]&&pick(e.target.files[0]);
-  $('#o').onclick=async()=>{await sb.auth.signOut();me={name:'',loaded:0};localStorage.removeItem('lastName');auth()};
+  $('#o').onclick=async()=>{await sb.auth.signOut();me={name:'',loaded:0};localStorage.removeItem('lastName');sessionStorage.removeItem('scr');auth()};
   $('#st').onclick=settings;$('#sp').onclick=stampHome;$('#tj').onclick=()=>$('#jobs').scrollIntoView({behavior:'smooth'});$('#tf').onclick=()=>$('#docs').scrollIntoView({behavior:'smooth'});if($('#nn'))$('#nn').onclick=settings;
   if(window.dip)$('#ins').style.display='block';
   $('#ins').onclick=async()=>{const e=window.dip;window.dip=null;$('#ins').style.display='none';if(e)e.prompt()};
@@ -272,13 +272,13 @@ function onboard(cb,i=0){
   view(`<div class=splash style="justify-content:space-between;padding:56px 28px 36px"><button class=skip id=sk>Skip</button><div class=glass><div class=big>${x.e}</div><h1>${x.t}</h1><p>${x.d}</p></div><div style="width:100%"><div class=dots>${sl.map((_,k)=>`<i class="${k===i?'on':''}"></i>`).join('')}</div><button class=wbtn id=nx>${last?'Get started':'Next'}</button></div></div>`);
   $('#nx').onclick=()=>last?done():onboard(cb,i+1);$('#sk').onclick=done;
 }
-function start(){localStorage.getItem('welcomed')?splash(init):onboard(init)}
+function start(){sessionStorage.getItem('scr')?init():localStorage.getItem('welcomed')?splash(init):onboard(init)}
 function settings(){
   view(`<div class=row><h1>⚙️ Settings</h1><button class=sec id=bk style="width:auto;margin:0;padding:8px 12px;font-size:14px">← Back</button></div>
   <div class=card><label class=mut>Your name (shown to the shop)</label><input id=nm maxlength=40 value="${esc(me.name)}"><label class=mut>Mobile number (the shop may call you about your order)</label><input id=ph type=tel inputmode=numeric maxlength=10 value="${esc(me.phone||'')}"><div class=mut>Email: ${esc(user.email||'')}</div></div>
   <div class=err id=er></div><div id=ok class=mut></div><button id=sv>Save name</button><button class=sec id=lo>Log out</button>`);
   $('#bk').onclick=home;
-  $('#lo').onclick=async()=>{await sb.auth.signOut();me={name:'',loaded:0};localStorage.removeItem('lastName');auth()};
+  $('#lo').onclick=async()=>{await sb.auth.signOut();me={name:'',loaded:0};localStorage.removeItem('lastName');sessionStorage.removeItem('scr');auth()};
   $('#sv').onclick=async()=>{const n=$('#nm').value.trim();$('#ok').textContent='';
     if(!n)return $('#er').textContent='Please enter your name';
     const ph=$('#ph').value.replace(/\D/g,'');if(ph&&!/^[6-9]\d{9}$/.test(ph))return $('#er').textContent='Enter a valid 10-digit mobile number';const{error}=await sb.from('profiles').update({full_name:n,phone:ph||null}).eq('id',user.id);
@@ -364,5 +364,6 @@ function stampOrder(o){
 start();
 </script>
 <script src="stamp.js"></script>
+<script src="nav.js"></script>
 </body>
 </html>
